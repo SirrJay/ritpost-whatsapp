@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RitPost</title>
+<link rel="stylesheet" href="shell.css">
+</head>
+<body>
+<header id="bar">
+  <div class="brand"><img src="icon.png" alt=""><b>RitPost</b></div>
+  <button id="profileBtn" class="profile" title="Profiles: separate accounts on this computer"><i id="profileDot"></i><span id="profileName">Main</span><svg viewBox="0 0 20 20"><path d="M5 8l5 5 5-5"/></svg></button>
+  <button id="panelBtn" class="icon" title="Show or hide the RitPost panel (Ctrl+Shift+P)"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M8 3.5v13"/></svg></button>
+  <nav id="tabs" role="tablist" aria-label="Accounts"></nav>
+  <span class="sp"></span>
+  <div class="navbtns">
+    <button id="backBtn" class="icon" title="Back (Alt+←)"><svg viewBox="0 0 20 20"><path d="M12 4l-6 6 6 6"/></svg></button>
+    <button id="fwdBtn" class="icon" title="Forward"><svg viewBox="0 0 20 20"><path d="M8 4l6 6-6 6"/></svg></button>
+    <button id="reloadBtn" class="icon" title="Reload (Ctrl+R)"><svg viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.5h-3.5"/></svg></button>
+  </div>
+  <button id="updateBtn" class="update" hidden></button>
+  <button id="settingsBtn" class="icon" title="RitPost Desktop settings"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.6"/><path d="M10 1.8v2.4M10 15.8v2.4M1.8 10h2.4M15.8 10h2.4M4.2 4.2l1.7 1.7M14.1 14.1l1.7 1.7M4.2 15.8l1.7-1.7M14.1 5.9l1.7-1.7"/></svg></button>
+</header>
+
+<main id="stage">
+  <section id="welcome" hidden>
+    <h1>Welcome to RitPost</h1>
+    <p>Sign in to the accounts you post to. Each one stays signed in, in this profile only.</p>
+    <div class="cards" id="cards"></div>
+    <p class="muted">Then write your post in the RitPost panel on the left and choose where it goes.</p>
+  </section>
+</main>
+
+<div id="sheet" class="sheet" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="dhead"><h2 id="sheetTitle">RitPost Desktop</h2><button class="icon" id="sheetClose" title="Close (Esc)"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
+    <div class="dbody">
+      <section>
+        <h3>Profiles</h3>
+        <p class="muted">A profile is a separate set of accounts: its own WhatsApp, Facebook, Instagram and X sign-ins, groups, messages, schedules and history. Use one per business, church or client. Profiles can be open side by side in separate windows.</p>
+        <ul id="profiles" class="plist"></ul>
+        <div class="row"><input id="newProfile" type="text" maxlength="40" placeholder="New profile name, e.g. Ritworld Church"><button id="addProfile" class="btn primary">Add profile</button></div>
+      </section>
+      <section>
+        <h3>Accounts in this profile</h3>
+        <p class="muted">Sign out of a site in this profile only (for example to switch to another WhatsApp number).</p>
+        <div class="row wrap" id="signouts"></div>
+      </section>
+      <section>
+        <h3>App</h3>
+        <label class="sw"><input type="checkbox" id="sLogin"><span>Start RitPost when the computer starts <small>Opens in the background, so scheduled posts run on time.</small></span></label>
+        <label class="sw"><input type="checkbox" id="sTray"><span>Keep running when the window is closed <small>RitPost stays in the tray (menu bar on Mac) and keeps posting on schedule.</small></span></label>
+        <label class="sw"><input type="checkbox" id="sNotes"><span>Notifications <small>When a scheduled post starts, finishes or needs you.</small></span></label>
+        <label class="sw"><input type="checkbox" id="sUpdates"><span>Check for updates automatically</span></label>
+        <div class="row"><span class="lbl">Panel width</span><div class="seg" id="sWidth"><button data-w="380">Narrow</button><button data-w="420">Standard</button><button data-w="480">Wide</button></div></div>
+      </section>
+      <section>
+        <h3>Keyboard shortcuts</h3>
+        <ul class="keys">
+          <li><kbd id="kMod">Ctrl</kbd>+<kbd>1</kbd>…<kbd>4</kbd> WhatsApp, Facebook, Instagram, X</li>
+          <li><kbd class="km">Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> Show or hide the panel</li>
+          <li><kbd class="km">Ctrl</kbd>+<kbd>R</kbd> Reload the site</li>
+          <li><kbd class="km">Ctrl</kbd>+<kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd> Zoom the site</li>
+          <li><kbd>Alt</kbd>+<kbd>←</kbd> Back</li>
+        </ul>
+      </section>
+      <section>
+        <h3>About</h3>
+        <p><b>RitPost Desktop</b> <span id="ver"></span></p>
+        <div class="row wrap"><button id="checkUpd" class="btn">Check for updates</button><button id="openData" class="btn">Open this profile’s data folder</button><button id="quitBtn" class="btn danger">Quit RitPost</button></div>
+        <p class="muted small">Your groups, messages, files and sign-ins stay on this computer. RitPost only contacts its server to check your plan and for AI rewrites you ask for.</p>
+      </section>
+    </div>
+  </div>
+</div>
+<script src="shell.js"></script>
+</body>
+</html>

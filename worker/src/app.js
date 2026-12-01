@@ -156,8 +156,8 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
 
   function cors(req) {
     const origin = req.headers.get('Origin') || '';
-    // The extension (chrome-extension://…) and this server's own admin page.
-    const ok = /^chrome-extension:\/\/[a-p]{32}$/.test(origin) || origin === new URL(req.url).origin;
+    // The extension (chrome-extension://…), RitPost Desktop (rp://app) and this server's own admin page.
+    const ok = /^chrome-extension:\/\/[a-p]{32}$/.test(origin) || origin === 'rp://app' || origin === new URL(req.url).origin;
     return ok ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400', Vary: 'Origin' } : {};
   }
 

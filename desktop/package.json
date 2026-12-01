@@ -1,0 +1,63 @@
+{
+  "name": "ritpost-desktop",
+  "productName": "RitPost",
+  "version": "2.6.0",
+  "description": "RitPost for Windows and macOS: post to WhatsApp groups, Facebook groups and Pages, Instagram and X from one app.",
+  "author": "Ritworld",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "src/main.js",
+  "homepage": "https://github.com/SirrJay/ritpost-whatsapp",
+  "scripts": {
+    "start": "electron .",
+    "icons": "node scripts/make-icons.mjs",
+    "dist:win": "electron-builder --win --x64",
+    "dist:mac": "electron-builder --mac --x64 --arm64",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.ritworld.ritpost",
+    "productName": "RitPost",
+    "copyright": "© Ritworld",
+    "directories": { "output": "../dist/desktop", "buildResources": "build" },
+    "files": ["src/**/*", "package.json"],
+    "extraResources": [
+      {
+        "from": "..",
+        "to": "ext",
+        "filter": ["manifest.json", "background.js", "content/**/*", "popup/**/*", "lib/**/*", "editor/**/*", "icons/**/*"]
+      }
+    ],
+    "afterPack": "scripts/after-pack.cjs",
+    "publish": [{ "provider": "github", "owner": "SirrJay", "repo": "ritpost-whatsapp" }],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png",
+      "artifactName": "RitPost-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "RitPost",
+      "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "category": "public.app-category.social-networking",
+      "icon": "build/icon.png",
+      "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }],
+      "artifactName": "RitPost-${version}-${arch}.${ext}",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "identity": null
+    },
+    "dmg": { "title": "RitPost ${version}" }
+  }
+}

@@ -6,6 +6,8 @@ It can also post the same message to your **Facebook groups and Pages** ([Facebo
 
 In **Manual** mode (the default) RitPost never presses Send. You send every message yourself. An optional **Automatic** mode can send after a countdown; see [Send modes](#send-modes).
 
+**Also for Windows and macOS:** [RitPost Desktop](desktop/README.md) is the same RitPost as a program, with WhatsApp, Facebook, Instagram and X built in (no Chrome needed), separate **profiles** for separate accounts, and scheduled posts that keep running in the background. Download `RitPost-Setup-<version>.exe` (Windows) or `RitPost-<version>-arm64.dmg` / `-x64.dmg` (Mac) from the [releases](https://github.com/SirrJay/ritpost-whatsapp/releases).
+
 ## Install
 
 Download `ritpost-<version>.zip` from the [latest release](https://github.com/SirrJay/ritpost-whatsapp/releases/latest) and unzip it, or clone this repository. Then load it in developer mode:
