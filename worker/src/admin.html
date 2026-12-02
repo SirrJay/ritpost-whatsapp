@@ -125,6 +125,16 @@ details.adv summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--in
 .curgrid label.on{border-color:var(--brand2);background:var(--brandsoft)}
 .curgrid label.base{opacity:.6;cursor:default}
 .amtcur{display:grid;grid-template-columns:1fr 92px;gap:6px}
+.tlist{display:grid;gap:8px}
+.titem{display:grid;grid-template-columns:96px 1fr;gap:12px;padding:10px;border:1px solid var(--line);border-radius:12px}
+.titem img{width:96px;height:64px;object-fit:cover;border-radius:8px;background:var(--soft)}
+.titem .noimg{width:96px;height:64px;border-radius:8px;background:var(--soft);display:grid;place-items:center;font-size:22px}
+.titem b{display:block;font-size:13.5px;line-height:1.35}
+.titem .meta{font-size:12px;color:var(--muted);margin-top:3px}
+.chip.cov{background:rgba(234,88,12,.12);color:#c2410c}
+.dotok{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--brand2);margin-right:5px}
+.doterr{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--danger);margin-right:5px}
+.dotoff{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--line);margin-right:5px}
 @media (max-width:640px){.fxconv{grid-template-columns:1fr 1fr}.fxconv #fxSwap{grid-column:1/-1}}
 .chip.lapsed{background:var(--warnsoft);color:var(--warn)}
 .chip.stock{background:var(--soft);color:var(--muted)}
@@ -179,6 +189,7 @@ details.adv summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--in
     <button data-v="dash" class="on">Dashboard</button>
     <button data-v="codes">Access codes</button>
     <button data-v="plans">Plans</button>
+    <button data-v="trends">Trending</button>
     <button data-v="activity">Activity</button>
     <button data-v="devices">Devices</button>
     <button data-v="team" data-perm="team">Team</button>
@@ -357,6 +368,43 @@ details.adv summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--in
     </section>
 
     <!-- Settings -->
+    <!-- Trending -->
+    <section id="v-trends" class="grid" hidden>
+      <div class="grid kpis">
+        <div class="card kpi"><div class="l">Stories (last 24 h)</div><div class="v" id="tItems">–</div><div class="s" id="tUpdated"></div></div>
+        <div class="card kpi"><div class="l">Sources working</div><div class="v" id="tSources">–</div><div class="s" id="tSourcesSub"></div></div>
+        <div class="card kpi"><div class="l">Stories used today</div><div class="v" id="tUsed">–</div><div class="s" id="tUsedSub"></div></div>
+      </div>
+      <div class="card grid">
+        <div class="row"><h2 style="margin:0">Top stories now</h2><span class="sp"></span>
+          <select id="tCountry" style="width:auto"></select><select id="tCategory" style="width:auto"></select>
+          <button id="tRefresh" class="btn" data-perm="settings.edit">Refresh feeds now</button></div>
+        <p class="muted small" style="margin:0">What customers see in RitPost’s <b>Trending</b> tab: stories from the sources below, ranked by how recent they are and how many outlets cover them. Plans decide how many a customer can post per day (Plans → Trending stories).</p>
+        <div id="tPreview" class="tlist"></div>
+      </div>
+      <div class="card grid">
+        <div class="row"><h2 style="margin:0">Sources <span class="muted" id="tCount"></span></h2><span class="sp"></span><input id="tSearch" type="search" placeholder="Search sources" style="max-width:220px"></div>
+        <div class="tablewrap"><table><thead><tr><th>Source</th><th>Country</th><th>Category</th><th>Status</th><th>Stories</th><th>Checked</th><th></th></tr></thead><tbody id="tRows"></tbody></table></div>
+        <div data-perm="settings.edit">
+          <h3 style="font-size:14px;margin:14px 0 6px">Add a source</h3>
+          <p class="muted small" style="margin:0 0 8px">Paste a site’s RSS or Atom feed (often <code>/feed</code> or <code>/rss</code> after the site address). RitPost tests it before adding it.</p>
+          <div class="form">
+            <label class="f">Feed address<input id="tUrl" type="url" placeholder="https://example.com/feed/"></label>
+            <label class="f">Name<input id="tName" type="text" maxlength="60" placeholder="e.g. Accra Gospel News"></label>
+            <label class="f">Country<select id="tNewCountry"></select></label>
+            <label class="f">Category<select id="tNewCategory"></select></label>
+          </div>
+          <div class="row"><span class="muted small">Feeds are refreshed a few at a time, every 2 minutes (setting below).</span><span class="sp"></span><button id="tAdd" class="btn primary">Test and add</button></div>
+        </div>
+      </div>
+      <div class="card grid" data-perm="settings.edit">
+        <h2 style="margin:0">Trending settings</h2>
+        <label class="switch"><input id="tOn" type="checkbox"> Trending tab is on in RitPost</label>
+        <div class="form"><label class="f">Feeds refreshed every 2 minutes<input id="tBatch" type="number" min="1" max="25"><small>4 suits Cloudflare’s free plan (all sources refresh about every 35 minutes). On the Workers paid plan use 12–20 for fresher stories.</small></label></div>
+        <div class="row"><span class="sp"></span><button id="tSave" class="btn primary">Save</button></div>
+      </div>
+    </section>
+
     <section id="v-settings" class="grid" hidden>
       <div data-perm="settings.edit" class="grid">
         <div class="card grid">
@@ -484,7 +532,7 @@ $('em').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('pw').focu
 $('logout').addEventListener('click', () => { api('logout', { method: 'POST' }).catch(() => {}).finally(signOut); });
 
 // ── views ──
-const loaders = { dash: loadDash, codes: loadCodes, plans: loadPlans, activity: loadActivity, devices: loadDevices, team: loadTeam, settings: loadSettings };
+const loaders = { dash: loadDash, codes: loadCodes, plans: loadPlans, trends: loadTrends, activity: loadActivity, devices: loadDevices, team: loadTeam, settings: loadSettings };
 function show(v) {
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   document.querySelectorAll('main > section').forEach((s) => (s.hidden = s.id !== `v-${v}`));
@@ -507,6 +555,7 @@ function planSummary(p) {
   const f = p.features;
   const parts = PLATS.map((k) => `${PNAME[k]} ${f.platforms[k].on ? (f.platforms[k].daily === null ? 'unlimited' : `${f.platforms[k].daily}/day`) : 'off'}`);
   parts.push(f.ai ? `${fmt(f.ai)} AI rewrites/day` : 'no AI');
+  if (f.trends) parts.push(!f.trends.on ? 'no trending' : `trending ${f.trends.daily === null ? 'unlimited' : `${f.trends.daily}/day`}${f.trends.pictures ? ' + pictures' : ''}`);
   if (f.perRun) parts.push(`up to ${f.perRun} per run`);
   return parts.join(' · ');
 }
@@ -1086,6 +1135,14 @@ function editPlan(p) {
       <label class="switch"><input id="pSched" type="checkbox"${f.schedule ? ' checked' : ''}> Scheduled posts</label>
       <label class="switch"><input id="pAuto" type="checkbox"${f.auto ? ' checked' : ''}> Automatic mode (RitPost presses Send / Post after a countdown)</label>
       <label class="switch"><input id="pStudio" type="checkbox"${f.studio ? ' checked' : ''}> RitPost Studio (photo editor: crop, filters, text, stickers)</label>
+    </div>
+    <h3 style="font-size:14px">Trending stories</h3>
+    <div class="form">
+      <label class="switch" style="align-self:end"><input id="pTrOn" type="checkbox"${f.trends?.on ? ' checked' : ''}> Trending tab included</label>
+      <label class="f">Stories posted per day<input id="pTrDay" type="number" min="0" value="${num(f.trends?.daily)}" placeholder="Unlimited"><small>Each story counts once a day, however often it is reused</small></label>
+      <label class="switch" style="align-self:end"><input id="pTrPic" type="checkbox"${f.trends?.pictures ? ' checked' : ''}> Can attach the story’s picture</label>
+    </div>
+    <div class="grid" style="gap:8px">
       ${p.id === 'free' ? '' : `<label class="switch"><input id="pPublic" type="checkbox"${p.public ? ' checked' : ''}> Offer this plan in RitPost when people reach a limit</label>`}
       ${p.id === 'free' || isNew ? '' : `<label class="switch"><input id="pArch" type="checkbox"${p.archived ? ' checked' : ''}> Archived (no new codes; customers on it keep it)</label>`}
     </div>
@@ -1096,6 +1153,7 @@ function editPlan(p) {
       ai: val('pAi'), perRun: val('pRun') === '' ? null : val('pRun'), schedule: $('pSched').checked, auto: $('pAuto').checked, studio: $('pStudio').checked,
       platforms: Object.fromEntries(PLATS.map((k) => [k, { on: $('sheet').querySelector(`[data-pon="${k}"]`).checked, daily: $('sheet').querySelector(`[data-pday="${k}"]`).value === '' ? null : $('sheet').querySelector(`[data-pday="${k}"]`).value }])),
     };
+    features.trends = { on: $('pTrOn').checked, daily: val('pTrDay') === '' ? null : val('pTrDay'), pictures: $('pTrPic').checked };
     if ($('pDev')) features.devices = val('pDev');
     if ($('pDays')) features.days = val('pDays');
     const body = { name: val('pName'), price: val('pPrice'), description: val('pDesc'), features };
@@ -1109,6 +1167,83 @@ function editPlan(p) {
   });
   $('pDel')?.addEventListener('click', () => confirmBox(`Delete the ${p.name} plan?`, 'Only plans with no access codes can be deleted.', 'Delete', async () => { await api(`plans/${p.id}`, { method: 'DELETE' }); toast('Plan deleted'); plans = []; loadPlans(); }));
 }
+
+// ── trending ──
+let trend = null;
+const ago = (t) => { if (!t) return 'never'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+async function loadTrends() {
+  trend = await api('trends');
+  const c = trend.countries, k = trend.categories;
+  const fill = (sel, map, first) => { const v = sel.value; sel.replaceChildren(...(first ? [new Option(first[1], first[0])] : []), ...Object.entries(map).map(([id, x]) => new Option(typeof x === 'string' ? x : `${x.flag} ${x.name}`, id))); if ([...sel.options].some((o) => o.value === v)) sel.value = v; };
+  fill($('tCountry'), c, ['', '🌍 All countries']);
+  if (![...$('tCountry').options].some((o) => o.value === 'AFRICA')) $('tCountry').insertBefore(new Option('🌍 All of Africa', 'AFRICA'), $('tCountry').options[1]);
+  fill($('tCategory'), k, ['', 'All categories']);
+  fill($('tNewCountry'), c);
+  fill($('tNewCategory'), k);
+  const ok = trend.sources.filter((x) => x.enabled && !x.lastError && x.lastOk).length;
+  const on = trend.sources.filter((x) => x.enabled).length;
+  $('tItems').textContent = fmt(trend.stats.items24h);
+  $('tUpdated').textContent = `Last update ${ago(trend.stats.updatedAt)}`;
+  $('tSources').textContent = `${ok} / ${on}`;
+  $('tSourcesSub').textContent = `${trend.sources.length - on} turned off · ${trend.sources.filter((x) => x.enabled && x.lastError).length} with errors`;
+  $('tUsed').textContent = fmt(trend.stats.usedToday);
+  $('tUsedSub').textContent = `${fmt(trend.stats.usedFree)} free · ${fmt(trend.stats.usedPremium)} premium`;
+  $('tOn').checked = trend.on;
+  $('tBatch').value = trend.batch;
+  renderTrendSources();
+  loadTrendPreview();
+}
+function renderTrendSources() {
+  const q = $('tSearch').value.trim().toLowerCase();
+  const list = trend.sources.filter((s) => !q || `${s.name} ${s.url} ${s.country} ${s.category}`.toLowerCase().includes(q));
+  $('tCount').textContent = `(${trend.sources.length})`;
+  const edit = can('settings.edit');
+  $('tRows').innerHTML = list.map((s) => {
+    const cc = trend.countries[s.country] || { flag: '', name: s.country };
+    const status = !s.enabled ? '<span class="dotoff"></span>Off' : s.lastError ? `<span class="doterr"></span><span title="${esc(s.lastError)}">${esc(s.lastError.slice(0, 40))}</span>` : s.lastOk ? `<span class="dotok"></span>OK · ${s.lastCount} in feed` : '<span class="dotoff"></span>Waiting';
+    return `<tr data-id="${s.id}"><td><b>${esc(s.name)}</b><div class="muted small" style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.url)}</div></td>
+      <td style="white-space:nowrap">${cc.flag} ${esc(cc.name)}</td><td>${esc(trend.categories[s.category] || s.category)}</td><td style="white-space:nowrap">${status}</td><td>${fmt(s.items)}</td><td style="white-space:nowrap">${ago(s.lastFetch)}</td>
+      <td style="white-space:nowrap">${edit ? `<button class="btn sm" data-tact="check">Check</button> <button class="btn sm" data-tact="toggle">${s.enabled ? 'Turn off' : 'Turn on'}</button> <button class="btn sm danger" data-tact="del">Remove</button>` : ''}</td></tr>`;
+  }).join('');
+}
+async function loadTrendPreview() {
+  const r = await api('trends/preview', { method: 'POST', body: { country: $('tCountry').value, category: $('tCategory').value } });
+  $('tPreview').innerHTML = r.items.slice(0, 12).map((it) => {
+    const cc = trend.countries[it.country] || { flag: '' };
+    return `<div class="titem">${it.image ? `<img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=noimg>📰</div>'">` : '<div class="noimg">📰</div>'}
+      <div><b>${esc(it.title)}</b><div class="meta">${cc.flag} ${esc(it.source)} · ${esc(trend.categories[it.category] || '')} · ${ago(it.publishedAt)}${it.coverage > 1 ? ` · <span class="chip cov">🔥 ${it.coverage} outlets</span>` : ''}</div>
+      <div class="muted small" style="margin-top:3px">${esc((it.summary || '').slice(0, 160))}</div><a href="${esc(it.url)}" target="_blank" rel="noopener" class="small">Open story</a></div></div>`;
+  }).join('') || '<div class="empty">No stories yet. They appear a few minutes after the server starts (or click Refresh feeds now).</div>';
+}
+$('tCountry').addEventListener('change', () => loadTrendPreview().catch((e) => toast(e.message, true)));
+$('tCategory').addEventListener('change', () => loadTrendPreview().catch((e) => toast(e.message, true)));
+$('tSearch').addEventListener('input', renderTrendSources);
+$('tRefresh').addEventListener('click', async () => {
+  $('tRefresh').disabled = true; $('tRefresh').textContent = 'Refreshing…';
+  try { const r = await api('trends/refresh', { method: 'POST', body: {} }); toast(`${r.report.filter((x) => x.ok).length} of ${r.report.length} feeds refreshed`); await loadTrends(); }
+  catch (e) { toast(e.message, true); }
+  finally { $('tRefresh').disabled = false; $('tRefresh').textContent = 'Refresh feeds now'; }
+});
+$('tRows').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-tact]'); if (!b) return;
+  const s = trend.sources.find((x) => x.id === b.closest('tr').dataset.id);
+  try {
+    if (b.dataset.tact === 'check') { const r = await api('trends/refresh', { method: 'POST', body: { ids: [s.id] } }); const x = r.report[0]; toast(x.ok ? `${s.name}: ${x.count} stories` : `${s.name}: ${x.error}`, !x.ok); return loadTrends(); }
+    if (b.dataset.tact === 'toggle') { await api(`trends/sources/${s.id}`, { method: 'PATCH', body: { enabled: !s.enabled } }); toast(s.enabled ? 'Source turned off' : 'Source turned on'); return loadTrends(); }
+    if (b.dataset.tact === 'del') return confirmBox(`Remove ${s.name}?`, 'Its stories disappear from Trending. You can add the feed again later.', 'Remove', async () => { await api(`trends/sources/${s.id}`, { method: 'DELETE' }); toast('Source removed'); loadTrends(); });
+  } catch (err) { toast(err.message, true); }
+});
+$('tAdd').addEventListener('click', async () => {
+  $('tAdd').disabled = true; $('tAdd').textContent = 'Testing…';
+  try {
+    const r = await api('trends/sources', { method: 'POST', body: { url: $('tUrl').value.trim(), name: $('tName').value, country: $('tNewCountry').value, category: $('tNewCategory').value } });
+    toast(`Added: ${r.found} stories found`); $('tUrl').value = ''; $('tName').value = ''; loadTrends();
+  } catch (e) { toast(e.message, true); }
+  finally { $('tAdd').disabled = false; $('tAdd').textContent = 'Test and add'; }
+});
+$('tSave').addEventListener('click', async () => {
+  try { await api('settings', { method: 'PUT', body: { trends_on: $('tOn').checked, trends_batch: Number($('tBatch').value) || 4 } }); toast('Saved'); } catch (e) { toast(e.message, true); }
+});
 
 // ── activity ──
 let acts = [];

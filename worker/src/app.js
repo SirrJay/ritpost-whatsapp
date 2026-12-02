@@ -8,12 +8,17 @@
  *   POST /v1/rewrite        { installId, code?, text, opts }           → { variations, plan, model }
  *   POST /v1/posts/claim    { installId, code?, platform, count, auto?, scheduled? } → ok, or why the plan refuses
  *   POST /v1/posts/release  { installId, code?, platform, count }      → gives back posts a stopped run didn't make
+ *   POST /v1/trends         { installId, code?, country?, category?, q?, pictures? } → ranked trending stories
+ *   POST /v1/trends/use     { installId, code?, id }                   → counts one trending story towards the plan
+ *   POST /v1/trends/image   { installId, code?, id }                   → the story's picture (plans with pictures)
  *
  * Admin portal: GET /admin (page), POST /admin/login, /admin/invite, /admin/magic, /admin/api/* (session).
  *
  * Secrets: OPENAI_API_KEY, ADMIN_TOKEN (optional owner password). Binding: DB (D1).
  * The OpenAI key never leaves the server.
  */
+import { TREND_SCHEMA, TREND_CATEGORIES, TREND_COUNTRIES, seedSources, refreshSources, queryTrends, publicItem, fetchFeed } from './trends.js';
+
 
 export const PLATFORMS = ['whatsapp', 'facebook', 'instagram', 'x'];
 export const PLAT_NAME = { whatsapp: 'WhatsApp', facebook: 'Facebook', instagram: 'Instagram', x: 'X' };
@@ -40,9 +45,11 @@ export const DEFAULT_SETTINGS = {
   fx_markup: 0, // % added to the exchange rate for customers paying in another currency (covers conversion fees)
   fx_manual: '', // your own fixed rates, e.g. "USD=0.065, NGN=105" (units per 1 of your currency); empty = live rates
   fx_show: true, // show plan prices in the customer's chosen currency in RitPost
+  trends_on: true, // the Trending tab in RitPost
+  trends_batch: 4, // feeds refreshed every 2 minutes (raise on the Workers paid plan)
 };
-const NUM_KEYS = ['free_daily', 'free_ip_daily', 'premium_daily', 'premium_devices', 'global_daily', 'max_chars', 'price_in', 'price_out', 'fx_markup'];
-const BOOL_KEYS = ['service_on', 'free_on', 'fx_show'];
+const NUM_KEYS = ['free_daily', 'free_ip_daily', 'premium_daily', 'premium_devices', 'global_daily', 'max_chars', 'price_in', 'price_out', 'fx_markup', 'trends_batch'];
+const BOOL_KEYS = ['service_on', 'free_on', 'fx_show', 'trends_on'];
 
 // ─────────────── currencies ───────────────
 /** Widely used currencies offered in the portal (ISO 4217). */
@@ -73,7 +80,7 @@ export const DEFAULT_PLANS = {
     price: '',
     sort: 0,
     public: false,
-    features: { ai: 30, devices: 1, days: 0, perRun: 15, schedule: true, studio: true, auto: true, platforms: { whatsapp: { on: true, daily: 30 }, facebook: { on: true, daily: 10 }, instagram: { on: true, daily: 2 }, x: { on: true, daily: 2 } } },
+    features: { ai: 30, devices: 1, days: 0, perRun: 15, schedule: true, studio: true, auto: true, platforms: { whatsapp: { on: true, daily: 30 }, facebook: { on: true, daily: 10 }, instagram: { on: true, daily: 2 }, x: { on: true, daily: 2 } }, trends: { on: true, daily: 5, pictures: false } },
   },
   premium: {
     name: 'Premium',
@@ -81,7 +88,7 @@ export const DEFAULT_PLANS = {
     price: '',
     sort: 10,
     public: true,
-    features: { ai: 300, devices: 3, days: 30, perRun: null, schedule: true, studio: true, auto: true, platforms: allOn(null) },
+    features: { ai: 300, devices: 3, days: 30, perRun: null, schedule: true, studio: true, auto: true, platforms: allOn(null), trends: { on: true, daily: null, pictures: true } },
   },
 };
 
@@ -128,6 +135,14 @@ export function normFeatures(f = {}, base = DEFAULT_PLANS.premium.features) {
     studio: bool('studio'),
     auto: bool('auto'),
     platforms: {},
+    trends: null,
+  };
+  const bt = base.trends || DEFAULT_PLANS.premium.features.trends;
+  const ft = (f.trends && typeof f.trends === 'object' && f.trends) || {};
+  out.trends = {
+    on: ft.on === undefined ? !!bt.on : !!ft.on,
+    daily: ft.daily === undefined ? bt.daily : ft.daily === null || ft.daily === '' ? null : int(ft.daily, 0, 100000, bt.daily),
+    pictures: ft.pictures === undefined ? !!bt.pictures : !!ft.pictures,
   };
   for (const p of PLATFORMS) {
     const src = (f.platforms && f.platforms[p]) || {};
@@ -208,6 +223,8 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
       'CREATE TABLE IF NOT EXISTS batches (id TEXT PRIMARY KEY, name TEXT NOT NULL, plan_id TEXT NOT NULL, quantity INTEGER NOT NULL, duration_days INTEGER NOT NULL DEFAULT 0, redeem_by INTEGER, channel TEXT NOT NULL DEFAULT \'\', price REAL NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT \'\', created_at INTEGER NOT NULL, created_by TEXT NOT NULL DEFAULT \'owner\')',
     ];
     for (const sql of create) await db.prepare(sql).run();
+    for (const sql of TREND_SCHEMA) await db.prepare(sql).run();
+    await seedSources(db).catch(() => {});
     const cols = async (t) => {
       try {
         return new Set(((await db.prepare(`PRAGMA table_info(${t})`).all()).results || []).map((c) => c.name));
@@ -459,6 +476,8 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
       const u = used[`p:${x}:${p.subject}`];
       platforms[x] = { on: pf.on, daily: pf.daily, used: u, remaining: pf.on ? (pf.daily === null ? null : Math.max(0, pf.daily - u)) : 0 };
     }
+    const tf = f.trends || { on: false, daily: 0, pictures: false };
+    const tUsed = await count(env, today(), `t:${p.subject}`);
     return {
       tier: p.tier,
       planId: p.plan.id,
@@ -471,6 +490,7 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
       resetsAt: Date.parse(`${today()}T00:00:00Z`) + DAY_MS,
       features: { schedule: f.schedule, studio: f.studio, auto: f.auto, perRun: f.perRun },
       platforms,
+      trends: { on: tf.on, daily: tf.daily, pictures: tf.pictures, used: tUsed, remaining: tf.on ? (tf.daily === null ? null : Math.max(0, tf.daily - tUsed)) : 0 },
     };
   }
 
@@ -478,7 +498,7 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
     const plans = await getPlans(env);
     return Object.values(plans)
       .filter((p) => p.id !== 'free' && p.public && !p.archived)
-      .map((p) => ({ id: p.id, name: p.name, price: p.price, description: p.description, ai: p.features.ai, perRun: p.features.perRun, platforms: p.features.platforms, schedule: p.features.schedule, auto: p.features.auto, studio: p.features.studio, days: p.features.days }));
+      .map((p) => ({ id: p.id, name: p.name, price: p.price, description: p.description, ai: p.features.ai, perRun: p.features.perRun, platforms: p.features.platforms, schedule: p.features.schedule, auto: p.features.auto, studio: p.features.studio, days: p.features.days, trends: p.features.trends }));
   }
 
   async function pickModel(env, s) {
@@ -623,6 +643,77 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
    * Posting limits. RitPost asks before each WhatsApp / Facebook / Instagram / X run;
    * `count` is the number of groups, Pages or posts in the run.
    */
+  // ─────────────── Trending stories ───────────────
+  const trendCache = new Map();
+  async function apiTrends(req, env, action) {
+    const b = await readBody(req);
+    if (!b || !validInstall(b.installId)) return json({ ok: false, error: 'Bad request.', code: 'bad_request' }, 400);
+    const s = await getSettings(env);
+    if (!s.trends_on) return json({ ok: false, code: 'trends_off', error: 'Trending stories are paused for now. Please try again later.' }, 503);
+    const ip = await ipHash(req, env);
+    if (await blocked(env, [`i:${b.installId}`, `ip:${ip}`])) return json({ ok: false, error: 'Not available on this device.', code: 'blocked' }, 403);
+    let p = await resolve(env, s, b.installId, b.code, { register: !!b.code });
+    if (p.error) p = await resolve(env, s, b.installId, '');
+    const tf = p.plan.features.trends || { on: false, daily: 0, pictures: false };
+    const plan = async () => publicPlan(env, p);
+    const upsell = s.upgrade_text || '';
+    if (!tf.on) return json({ ok: false, code: 'plan_locked', plan: await plan(), error: `Trending stories aren’t included in your ${p.plan.name} plan. ${upsell}`.trim() }, 403);
+    const day = today();
+
+    if (action === 'list') {
+      const country = /^(AFRICA|[A-Z]{2})$/.test(String(b.country || '')) ? b.country : '';
+      const category = TREND_CATEGORIES[b.category] ? b.category : '';
+      const q = String(b.q || '').trim().slice(0, 60);
+      const key = `${country}|${category}|${q.toLowerCase()}|${b.pictures ? 1 : 0}`;
+      let hit = trendCache.get(key);
+      if (!hit || Date.now() - hit.at > 120000) {
+        const items = await queryTrends(env.DB, { country, category, q, pictures: !!b.pictures, limit: 80 });
+        const upd = await env.DB.prepare('SELECT MAX(fetched_at) AS t FROM trend_items').first();
+        hit = { at: Date.now(), items: items.map(publicItem), updatedAt: upd?.t || null };
+        trendCache.set(key, hit);
+        if (trendCache.size > 200) trendCache.delete(trendCache.keys().next().value);
+      }
+      // Free plans see the top stories; paid plans see everything.
+      const cap = p.tier === 'free' ? 30 : 80;
+      return json({ ok: true, items: hit.items.slice(0, cap), more: Math.max(0, hit.items.length - cap), updatedAt: hit.updatedAt, plan: await plan(), categories: TREND_CATEGORIES, countries: TREND_COUNTRIES });
+    }
+
+    const id = String(b.id || '').replace(/[^a-f0-9]/g, '').slice(0, 24);
+    const item = id && (await env.DB.prepare('SELECT i.*, s.name AS source_name FROM trend_items i JOIN trend_sources s ON s.id = i.source_id WHERE i.id = ?').bind(id).first());
+    if (!item) return json({ ok: false, code: 'not_found', error: 'That story is no longer available. Refresh the list.' }, 404);
+    const subj = `t:${p.subject}`;
+    const once = `tu:${p.subject}:${id}`;
+
+    if (action === 'use') {
+      // A story counts once a day, however many times it is reused.
+      if (!(await count(env, day, once))) {
+        const used = await count(env, day, subj);
+        if (tf.daily !== null && used >= tf.daily)
+          return json({ ok: false, code: 'plan_limit', plan: await plan(), error: p.tier === 'free' ? `You’ve used your ${tf.daily} free trending stor${tf.daily === 1 ? 'y' : 'ies'} for today. More tomorrow, or get unlimited with Premium. ${upsell}`.trim() : `You’ve used all ${tf.daily} trending stories for today on your ${p.plan.name} plan. They reset at midnight (UTC).` }, 429);
+        await env.DB.batch([bump(env, day, subj), bump(env, day, once), bump(env, day, 'trends'), bump(env, day, `trends:${p.tier}`)]);
+      }
+      return json({ ok: true, item: publicItem(item), plan: await plan() });
+    }
+
+    if (action === 'image') {
+      if (!tf.pictures) return json({ ok: false, code: 'plan_pictures', plan: await plan(), error: `Adding the story’s picture is a Premium feature. On your ${p.plan.name} plan the link shows its own preview. ${upsell}`.trim() }, 403);
+      if (!item.image) return json({ ok: false, code: 'no_image', error: 'This story has no picture.' }, 404);
+      if (!(await count(env, day, once))) return json({ ok: false, code: 'not_used', error: 'Use the story first.' }, 400);
+      try {
+        const r = await doFetch(item.image, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; RitPostBot/1.0)', Accept: 'image/*' }, redirect: 'follow' });
+        const type = r.headers.get('Content-Type') || '';
+        const len = Number(r.headers.get('Content-Length') || 0);
+        if (!r.ok || !/^image\//.test(type) || len > 8 * 1024 * 1024) throw new Error();
+        const buf = await r.arrayBuffer();
+        if (buf.byteLength > 8 * 1024 * 1024) throw new Error();
+        return new Response(buf, { headers: { 'Content-Type': type, 'Cache-Control': 'no-store' } });
+      } catch {
+        return json({ ok: false, code: 'image_failed', error: 'Couldn’t get the picture from the publisher. Post with the link instead (it shows a preview).' }, 502);
+      }
+    }
+    return json({ ok: false, error: 'Not found.' }, 404);
+  }
+
   async function apiPosts(req, env, { release = false } = {}) {
     const b = await readBody(req);
     if (!b || !validInstall(b.installId) || !PLATFORMS.includes(b.platform)) return json({ ok: false, error: 'Bad request.', code: 'bad_request' }, 400);
@@ -1412,6 +1503,82 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
     }
 
     // ── settings ──
+    // ── trending sources ──
+    if (path === 'trends' && method === 'GET') {
+      const { results } = await env.DB.prepare('SELECT s.*, (SELECT COUNT(*) FROM trend_items i WHERE i.source_id = s.id) AS items FROM trend_sources s ORDER BY s.country, s.category, s.name').all();
+      const recent = await env.DB.prepare('SELECT COUNT(*) AS n, MAX(fetched_at) AS t FROM trend_items WHERE published_at > ?').bind(Date.now() - DAY_MS).first();
+      const used = await counts(env, today(), ['trends', 'trends:free', 'trends:premium']);
+      return json({
+        ok: true,
+        sources: (results || []).map((r) => ({ id: r.id, name: r.name, url: r.url, country: r.country, category: r.category, enabled: !!r.enabled, lastFetch: r.last_fetch || null, lastOk: r.last_ok || null, lastError: r.last_error || '', lastCount: r.last_count, items: r.items })),
+        stats: { items24h: recent?.n || 0, updatedAt: recent?.t || null, usedToday: used.trends, usedFree: used['trends:free'], usedPremium: used['trends:premium'] },
+        categories: TREND_CATEGORIES,
+        countries: TREND_COUNTRIES,
+        batch: Number(s.trends_batch) || 4,
+        on: !!s.trends_on,
+      });
+    }
+    if (path === 'trends/preview' && method === 'POST') {
+      const b = (await readBody(req)) || {};
+      const items = await queryTrends(env.DB, { country: b.country || '', category: b.category || '', q: String(b.q || '').slice(0, 60), limit: 30 });
+      return json({ ok: true, items: items.map(publicItem) });
+    }
+    if (path === 'trends/refresh' && method === 'POST') {
+      if (!can('settings.edit')) return forbid();
+      const b = (await readBody(req)) || {};
+      const report = await refreshSources(env.DB, doFetch, { batch: Math.min(25, Number(s.trends_batch) || 4), ids: Array.isArray(b.ids) && b.ids.length ? b.ids.slice(0, 25).map(String) : null });
+      trendCache.clear();
+      await audit(env, me, 'Refreshed trending sources', `${report.filter((r) => r.ok).length} of ${report.length} OK`);
+      return json({ ok: true, report });
+    }
+    if (path === 'trends/sources' && method === 'POST') {
+      if (!can('settings.edit')) return forbid();
+      const b = (await readBody(req)) || {};
+      const url = String(b.url || '').trim();
+      if (!/^https?:\/\/[^\s]+$/i.test(url)) return json({ ok: false, error: 'Paste the feed’s full address (https://…).' }, 400);
+      const country = TREND_COUNTRIES[b.country] ? b.country : 'WW';
+      const category = TREND_CATEGORIES[b.category] ? b.category : 'news';
+      let items;
+      try {
+        items = await fetchFeed(doFetch, url);
+      } catch (e) {
+        return json({ ok: false, error: `That address doesn’t give a feed RitPost can read (${e.message}). Look for an RSS link on the site, often /feed or /rss.` }, 400);
+      }
+      const name = String(b.name || '').trim().slice(0, 60) || new URL(url).hostname.replace(/^www\./, '');
+      const id = `s${randomHex(6)}`;
+      try {
+        await env.DB.prepare('INSERT INTO trend_sources (id, name, url, country, category, enabled, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)').bind(id, name, url, country, category, Date.now()).run();
+      } catch {
+        return json({ ok: false, error: 'That feed is already in the list.' }, 400);
+      }
+      await refreshSources(env.DB, doFetch, { ids: [id] });
+      trendCache.clear();
+      await audit(env, me, 'Added a trending source', `${name} · ${country} · ${category}`);
+      return json({ ok: true, id, found: items.length, sample: items.slice(0, 3).map((i) => i.title) });
+    }
+    const srcMatch = /^trends\/sources\/(s[a-z0-9]{6,20})$/.exec(path);
+    if (srcMatch) {
+      if (!can('settings.edit')) return forbid();
+      const row = await env.DB.prepare('SELECT * FROM trend_sources WHERE id = ?').bind(srcMatch[1]).first();
+      if (!row) return json({ ok: false, error: 'No such source.' }, 404);
+      if (method === 'PATCH') {
+        const b = (await readBody(req)) || {};
+        await env.DB.prepare('UPDATE trend_sources SET name = ?, country = ?, category = ?, enabled = ? WHERE id = ?')
+          .bind(b.name !== undefined ? String(b.name).trim().slice(0, 60) || row.name : row.name, TREND_COUNTRIES[b.country] ? b.country : row.country, TREND_CATEGORIES[b.category] ? b.category : row.category, b.enabled !== undefined ? (b.enabled ? 1 : 0) : row.enabled, row.id)
+          .run();
+        if (b.country || b.category) await env.DB.prepare('UPDATE trend_items SET country = ?, category = ? WHERE source_id = ?').bind(TREND_COUNTRIES[b.country] ? b.country : row.country, TREND_CATEGORIES[b.category] ? b.category : row.category, row.id).run();
+        trendCache.clear();
+        await audit(env, me, b.enabled === false ? 'Turned off a trending source' : b.enabled === true ? 'Turned on a trending source' : 'Changed a trending source', row.name);
+        return json({ ok: true });
+      }
+      if (method === 'DELETE') {
+        await env.DB.batch([env.DB.prepare('DELETE FROM trend_items WHERE source_id = ?').bind(row.id), env.DB.prepare('DELETE FROM trend_sources WHERE id = ?').bind(row.id)]);
+        trendCache.clear();
+        await audit(env, me, 'Removed a trending source', row.name);
+        return json({ ok: true });
+      }
+    }
+
     // ── currency exchange ──
     if (path === 'fx' && (method === 'GET' || method === 'POST')) {
       const force = method === 'POST';
@@ -1573,7 +1740,7 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
       return res;
     };
     try {
-      if (path === '/admin') return new Response(adminHtml, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'" } });
+      if (path === '/admin') return new Response(adminHtml, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http:; connect-src 'self'; frame-ancestors 'none'" } });
       if (path === '/') return new Response('RitPost server is running. Admin: /admin', { headers: { 'Content-Type': 'text/plain' } });
       await ensureSchema(env);
       if (path === '/admin/login' && req.method === 'POST') return withCors(await login(req, env));
@@ -1585,15 +1752,25 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
       if (req.method === 'POST' && path === '/v1/rewrite') return withCors(await apiRewrite(req, env, ctx));
       if (req.method === 'POST' && path === '/v1/posts/claim') return withCors(await apiPosts(req, env));
       if (req.method === 'POST' && path === '/v1/posts/release') return withCors(await apiPosts(req, env, { release: true }));
+      if (req.method === 'POST' && path === '/v1/trends') return withCors(await apiTrends(req, env, 'list'));
+      if (req.method === 'POST' && path === '/v1/trends/use') return withCors(await apiTrends(req, env, 'use'));
+      if (req.method === 'POST' && path === '/v1/trends/image') return withCors(await apiTrends(req, env, 'image'));
       return withCors(json({ ok: false, error: 'Not found.' }, 404));
     } catch (e) {
       return withCors(json({ ok: false, error: 'Server error. Please try again.', detail: String(e?.message || e).slice(0, 200) }, 500));
     }
   }
 
-  async function scheduled(_event, env) {
+  async function scheduled(event, env) {
     await ensureSchema(env);
+    if (event && event.cron && event.cron !== '0 3 * * *') {
+      // Every few minutes: refresh the trending feeds that waited longest.
+      const s = await getSettings(env, true);
+      if (s.trends_on) await refreshSources(env.DB, doFetch, { batch: Math.min(25, Math.max(1, Number(s.trends_batch) || 4)) });
+      return;
+    }
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM trend_items WHERE published_at < ?').bind(Date.now() - 4 * DAY_MS),
       env.DB.prepare('DELETE FROM requests WHERE at < ?').bind(Date.now() - 90 * DAY_MS),
       env.DB.prepare('DELETE FROM post_log WHERE at < ?').bind(Date.now() - 90 * DAY_MS),
       env.DB.prepare('DELETE FROM audit WHERE at < ?').bind(Date.now() - 365 * DAY_MS),

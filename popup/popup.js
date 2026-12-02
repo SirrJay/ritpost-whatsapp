@@ -3069,7 +3069,8 @@ function renderRitpostAI() {
   setChildren(
     $('planUsage'),
     ...(p?.platforms ? PLAN_PLATS.map((k) => usageRow(platLabel(k), p.platforms[k].used || 0, p.platforms[k].daily, p.platforms[k].on)) : []),
-    p ? usageRow('AI rewrites', p.used || 0, p.limit, p.limit > 0) : null
+    p ? usageRow('AI rewrites', p.used || 0, p.limit, p.limit > 0) : null,
+    p?.trends ? usageRow('Trending stories', p.trends.used || 0, p.trends.daily, p.trends.on) : null
   );
   const f = p?.features;
   setChildren(
@@ -3080,6 +3081,7 @@ function renderRitpostAI() {
           h('span', { class: f.schedule ? '' : 'no' }, 'Scheduled posts'),
           h('span', { class: f.auto ? '' : 'no' }, 'Automatic mode'),
           h('span', { class: f.studio ? '' : 'no' }, 'RitPost Studio'),
+          p.trends ? h('span', { class: p.trends.pictures ? '' : 'no' }, 'Trending pictures') : null,
         ]
       : [])
   );
@@ -3208,6 +3210,7 @@ function showUpgrade({ reason = '' } = {}) {
         h('li', {}, o.perRun ? `Up to ${o.perRun} groups or Pages per run` : 'Any number of groups or Pages per run'),
         o.ai ? h('li', {}, `${o.ai} AI rewrites a day`) : null,
         [o.schedule && 'scheduled posts', o.auto && 'Automatic mode', o.studio && 'RitPost Studio'].filter(Boolean).length ? h('li', {}, `Includes ${[o.schedule && 'scheduled posts', o.auto && 'Automatic mode', o.studio && 'RitPost Studio'].filter(Boolean).join(', ')}`) : null,
+        o.trends?.on ? h('li', {}, `Trending stories: ${o.trends.daily === null ? 'unlimited' : `${o.trends.daily} a day`}${o.trends.pictures ? ', with pictures' : ''}`) : null,
         o.days ? h('li', {}, `Valid ${o.days} days`) : null
       )
     );
@@ -4200,6 +4203,280 @@ function renderSched() {
   );
 }
 
+// ─────────────── Trending ───────────────
+// Windows can't draw flag emoji (they show as letters), so there the names stand alone.
+const NO_FLAGS = /win/i.test(navigator.userAgentData?.platform || navigator.platform || '');
+const flagOr = (flag) => (NO_FLAGS ? '' : `${flag} `);
+const TR_REGIONS = [['AFRICA', '🌍 Africa'], ['GH', `${flagOr('🇬🇭')}Ghana`], ['NG', `${flagOr('🇳🇬')}Nigeria`], ['KE', `${flagOr('🇰🇪')}Kenya`], ['UG', `${flagOr('🇺🇬')}Uganda`], ['CM', `${flagOr('🇨🇲')}Cameroon`], ['ZA', `${flagOr('🇿🇦')}South Africa`], ['WW', '🌐 World'], ['', 'Everywhere']];
+const TR_CATS = [['', 'All'], ['trending', '🔥 Trending searches'], ['news', '📰 News'], ['gospel', '🙏 Gospel'], ['music', '🎶 Music'], ['entertainment', '🎬 Entertainment'], ['sports', '⚽ Sports'], ['business', '💼 Business'], ['tech', '💡 Tech'], ['education', '📚 Education'], ['health', '🩺 Health'], ['lifestyle', '✨ Lifestyle']];
+const TR_EMOJI = { news: '📰', gospel: '🙏', music: '🎶', entertainment: '🎬', sports: '⚽', business: '💼', tech: '💡', education: '📚', health: '🩺', lifestyle: '✨', trending: '🔥' };
+const tr = { items: [], countries: {}, categories: {}, prefs: { country: 'AFRICA', category: '', pics: false, style: 'summary', credit: true, tags: true }, q: '', loading: false, loadedAt: 0, saved: [], savedView: false, more: 0, updatedAt: null, error: '' };
+async function trLoadPrefs() {
+  const d = await chrome.storage.local.get(['trendPrefs', 'trendSaved']);
+  Object.assign(tr.prefs, d.trendPrefs || {});
+  tr.saved = Array.isArray(d.trendSaved) ? d.trendSaved : [];
+}
+const trSavePrefs = () => persist({ trendPrefs: tr.prefs });
+const trSaveSaved = () => persist({ trendSaved: tr.saved.slice(0, 100) });
+const trAgo = (t) => {
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+};
+const trFlag = (c) => (c === 'WW' ? '🌐' : c === 'AF' ? '🌍' : NO_FLAGS ? c : tr.countries[c]?.flag || '🌍');
+
+async function trFetch({ force = false } = {}) {
+  if (!window.RitAI?.hasServer()) return;
+  if (tr.loading) return;
+  if (!force && Date.now() - tr.loadedAt < 4 * 60000 && tr.items.length && tr.key === trKey()) return renderTrends();
+  tr.loading = true;
+  tr.key = trKey();
+  renderTrends();
+  try {
+    const r = await window.RitAI.trends({ installId: ai.installId, code: ai.code, country: tr.prefs.country, category: tr.prefs.category, q: tr.q, pictures: tr.prefs.pics });
+    tr.items = r.items || [];
+    tr.more = r.more || 0;
+    tr.countries = r.countries || tr.countries;
+    tr.categories = r.categories || tr.categories;
+    tr.updatedAt = r.updatedAt;
+    tr.loadedAt = Date.now();
+    tr.error = '';
+    if (r.plan) {
+      ai.plan = r.plan;
+      planRemember();
+    }
+  } catch (e) {
+    tr.error = e.message;
+    if (e.plan) ai.plan = e.plan;
+  } finally {
+    tr.loading = false;
+    renderTrends();
+  }
+}
+const trKey = () => `${tr.prefs.country}|${tr.prefs.category}|${tr.q}|${tr.prefs.pics}`;
+
+function trPlanLine() {
+  const el = $('trPlan');
+  const t = ai.plan?.trends;
+  el.hidden = !t;
+  if (!t) return;
+  const up = h('button', { type: 'button', class: 'link', onclick: () => showUpgrade({ reason: ai.plan?.tier === 'premium' ? '' : 'Premium gives you unlimited trending stories, with their pictures.' }) }, ai.plan?.tier === 'premium' ? 'Plans' : 'Upgrade');
+  el.className = `tr-plan${t.on && t.daily !== null && t.remaining <= 1 ? ' warn' : ''}`;
+  if (!t.on) return setChildren(el, h('span', {}, `🔒 Trending stories aren’t in your ${planName()} plan.`), up);
+  setChildren(
+    el,
+    h('span', {}, h('b', {}, `${planName()} plan`), t.daily === null ? ' · unlimited stories' : ` · ${t.remaining} of ${t.daily} stories left today`, t.pictures ? ' · with pictures' : ' · pictures with Premium'),
+    ai.plan?.tier === 'premium' ? null : up
+  );
+}
+
+function trCard(it) {
+  const saved = tr.saved.some((s) => s.id === it.id);
+  const img = it.image ? h('img', { class: 'pic', src: it.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null;
+  if (img) img.addEventListener('error', () => (img.remove(), li.classList.add('noimg')));
+  const li = h(
+    'li',
+    { class: `tr-card${it.image ? '' : ' noimg'}` },
+    img,
+    h(
+      'div',
+      { class: 'body' },
+      h('div', { class: 'ttl', title: it.title }, it.title),
+      h('div', { class: 'meta' }, h('span', {}, `${trFlag(it.country)} ${it.source || it.feed}`), h('span', {}, `· ${trAgo(it.publishedAt)}`), h('span', {}, `· ${TR_EMOJI[it.category] || ''} ${tr.categories[it.category] || it.category}`), it.coverage > 1 ? h('span', { class: 'hot', title: it.also?.map((a) => a.source).join(', ') }, `🔥 ${it.coverage} outlets`) : null),
+      it.summary ? h('div', { class: 'sum' }, it.summary) : null
+    ),
+    h(
+      'div',
+      { class: 'acts' },
+      h('button', { type: 'button', class: 'btn primary sm', onclick: () => trPostDialog(it) }, '✍️ Post this'),
+      h('a', { class: 'link', href: it.url, target: '_blank', rel: 'noopener' }, 'Open'),
+      h('button', { type: 'button', class: 'link', onclick: () => navigator.clipboard?.writeText(it.url).then(() => toast('Link copied'), () => toast('Couldn’t copy', true)) }, 'Copy link'),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: `link${saved ? ' saved' : ''}`,
+          title: saved ? 'Remove from Saved' : 'Save for later',
+          onclick: () => {
+            tr.saved = saved ? tr.saved.filter((s) => s.id !== it.id) : [{ ...it, savedAt: Date.now() }, ...tr.saved];
+            trSaveSaved();
+            renderTrends();
+            toast(saved ? 'Removed from Saved' : 'Saved for later');
+          },
+        },
+        saved ? '★ Saved' : '☆ Save'
+      )
+    )
+  );
+  return li;
+}
+
+function renderTrends() {
+  if (!$('tab-trends')) return;
+  setChildren(
+    $('trRegions'),
+    ...TR_REGIONS.map(([c, label]) => h('button', { type: 'button', class: !tr.savedView && tr.prefs.country === c ? 'on' : '', onclick: () => ((tr.prefs.country = c), (tr.savedView = false), trSavePrefs(), trFetch()) }, label)),
+    h(
+      'select',
+      { title: 'More countries', onchange: (e) => e.target.value && ((tr.prefs.country = e.target.value), (tr.savedView = false), trSavePrefs(), trFetch()) },
+      h('option', { value: '' }, 'More…'),
+      ...Object.entries(tr.countries)
+        .filter(([c]) => !TR_REGIONS.some((r) => r[0] === c))
+        .map(([c, x]) => h('option', { value: c, selected: tr.prefs.country === c }, `${flagOr(x.flag)}${x.name}`))
+    )
+  );
+  setChildren($('trCats'), ...TR_CATS.map(([c, label]) => h('button', { type: 'button', class: !tr.savedView && tr.prefs.category === c ? 'on' : '', onclick: () => ((tr.prefs.category = c), (tr.savedView = false), trSavePrefs(), trFetch()) }, label)));
+  $('trPics').checked = !!tr.prefs.pics;
+  $('trSavedBtn').classList.toggle('on', tr.savedView);
+  $('trSavedCount').textContent = tr.saved.length ? `(${tr.saved.length})` : '';
+  $('trUpdated').textContent = tr.savedView ? ' · your saved stories' : tr.updatedAt ? ` · updated ${trAgo(tr.updatedAt)}` : '';
+  trPlanLine();
+  const list = tr.savedView ? tr.saved : tr.items;
+  if (tr.loading && !tr.savedView) {
+    setChildren($('trList'), ...[1, 2, 3, 4].map(() => h('li', { class: 'tr-skel' })));
+    $('trEmpty').hidden = true;
+    $('trMore').hidden = true;
+    return;
+  }
+  setChildren($('trList'), ...list.map(trCard));
+  $('trEmpty').hidden = list.length > 0;
+  setChildren(
+    $('trEmpty'),
+    ...(tr.error && !tr.savedView
+      ? [h('p', {}, h('strong', {}, 'Couldn’t load trending stories')), h('p', { class: 'muted' }, tr.error), h('button', { type: 'button', class: 'btn secondary sm', onclick: () => trFetch({ force: true }) }, 'Try again')]
+      : tr.savedView
+        ? [h('p', {}, h('strong', {}, 'Nothing saved yet')), h('p', { class: 'muted' }, 'Tap ☆ Save on a story to keep it for later.')]
+        : [h('p', {}, h('strong', {}, 'No stories here right now')), h('p', { class: 'muted' }, 'Try another region or category, or clear the search.')])
+  );
+  $('trMore').hidden = tr.savedView || !tr.more;
+  $('trMore').textContent = tr.more ? `${tr.more} more stories with Premium.` : '';
+}
+
+/** Ready-to-post wording for a story. */
+function trText(it, style, { credit = true, tags = true } = {}) {
+  const e = TR_EMOJI[it.category] || '📰';
+  const sum = String(it.summary || '').replace(/^Trending search: .*$/, '').trim();
+  const short = sum.length > 260 ? `${sum.slice(0, 260).replace(/\s+\S*$/, '')}…` : sum;
+  const country = tr.countries[it.country]?.name;
+  const hashtags = tags
+    ? [country && !/World|pan-African/.test(country) ? `#${country.replace(/[^A-Za-z]/g, '')}` : '', { news: '#News', gospel: '#Gospel', music: '#NewMusic', entertainment: '#Entertainment', sports: '#Sports', business: '#Business', tech: '#Tech', education: '#Education', health: '#Health', lifestyle: '#Lifestyle', trending: '#Trending' }[it.category] || '', it.coverage >= 3 ? '#Breaking' : '']
+        .filter(Boolean)
+        .join(' ')
+    : '';
+  const lines = [];
+  if (style === 'headline') lines.push(`${e} ${it.title}`, '', it.url);
+  else if (style === 'breaking') lines.push(`🚨 *BREAKING:* ${it.title}`, short ? `\n${short}` : '', '', `👉 Read more: ${it.url}`);
+  else if (style === 'question') lines.push(`${e} ${it.title}`, short ? `\n${short}` : '', '', 'What do you think? 👇', it.url);
+  else if (style === 'theme') {
+    const intro = { gospel: '🙏 Be blessed:', music: '🎶 New on the music scene:', entertainment: '🎬 Entertainment update:', sports: '⚽ Sports update:', education: '📚 Did you know?', business: '💼 Business update:', tech: '💡 Tech update:', health: '🩺 Health update:', lifestyle: '✨ Worth a read:', trending: '🔥 Everyone’s talking about this:' }[it.category] || '📰 In the news:';
+    lines.push(`${intro} *${it.title}*`, short ? `\n${short}` : '', '', `🔗 ${it.url}`);
+  } else lines.push(`${e} *${it.title}*`, short ? `\n${short}` : '', '', `🔗 ${it.url}`);
+  if (credit && it.source) lines.push('', `Source: ${it.source}`);
+  if (hashtags) lines.push('', hashtags);
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function trPostDialog(it) {
+  const p = ai.plan;
+  const canPic = !!(p?.trends?.pictures && it.image);
+  let style = tr.prefs.style || 'summary';
+  let withPic = canPic && tr.prefs.pic !== false;
+  const ta = h('textarea', { rows: 9, spellcheck: 'true' });
+  const counter = h('span', { class: 'muted small' });
+  const render = () => {
+    ta.value = trText(it, style, tr.prefs);
+    counter.textContent = `${ta.value.length} characters`;
+    styles.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.s === style));
+  };
+  ta.addEventListener('input', () => (counter.textContent = `${ta.value.length} characters`));
+  const styles = h(
+    'div',
+    { class: 'styles' },
+    ...[['summary', 'Headline + summary'], ['headline', 'Headline + link'], ['theme', `${TR_EMOJI[it.category] || '📰'} Themed`], ['breaking', '🚨 Breaking'], ['question', '💬 Ask your audience']].map(([s, label]) =>
+      h('button', { type: 'button', 'data-s': s, onclick: () => ((style = s), (tr.prefs.style = s), trSavePrefs(), render()) }, label)
+    )
+  );
+  const opt = (key, label) => h('label', { class: 'mini-check' }, h('input', { type: 'checkbox', checked: tr.prefs[key] !== false, onchange: (e) => ((tr.prefs[key] = e.target.checked), trSavePrefs(), render()) }), label);
+  const pic = h('label', { class: 'mini-check', title: canPic ? 'Attach the story’s picture' : '' }, h('input', { type: 'checkbox', checked: withPic, disabled: !canPic, onchange: (e) => ((withPic = e.target.checked), (tr.prefs.pic = withPic), trSavePrefs()) }), 'Attach the picture');
+  const go = async (where, btn) => {
+    btn.disabled = true;
+    try {
+      await window.RitAI.trendUse({ installId: ai.installId, code: ai.code, id: it.id });
+    } catch (e) {
+      btn.disabled = false;
+      if (e.plan) ai.plan = e.plan;
+      if (/^plan_/.test(e.code || '')) return closeDialog(), showUpgrade({ reason: e.message });
+      return toast(e.message, true);
+    }
+    aiRefreshStatus();
+    const text = ta.value.trim();
+    if (withPic) {
+      try {
+        const blob = await window.RitAI.trendImage({ installId: ai.installId, code: ai.code, id: it.id });
+        const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg').replace(/[^a-z0-9]/g, '');
+        await addAttachments([new File([blob], `${(it.source || 'story').replace(/[^\w-]+/g, '-').slice(0, 30)}-${it.id.slice(0, 6)}.${ext}`, { type: blob.type })]);
+      } catch (e) {
+        toast(e.message, true);
+      }
+    }
+    closeDialog();
+    if (where === 'whatsapp') {
+      setMessage(text);
+      switchTab('compose');
+      toast('Ready in Compose: pick your groups and send');
+    } else if (where === 'facebook') {
+      fb.settings.same = false;
+      fb.settings.text = fbText(text);
+      fbSaveSettings();
+      renderFb();
+      switchTab('facebook');
+      toast('Ready in the Facebook tab: pick groups or Pages and post');
+    } else {
+      socDetach();
+      soc.settings.platform = where;
+      soc.settings.captions[where] = socText(text);
+      socSave();
+      renderSoc();
+      switchTab('social');
+      toast(where === 'instagram' && !withPic ? 'Ready for Instagram: add a photo (Instagram needs one)' : `Ready for ${platLabel(where)}`);
+    }
+  };
+  const dest = (where, label, cls) => {
+    const b = h('button', { type: 'button', class: `btn ${cls}` }, label);
+    b.addEventListener('click', () => go(where, b));
+    return b;
+  };
+  openDialog({
+    title: '✍️ Post this story',
+    hideConfirm: true,
+    body: h(
+      'div',
+      { class: 'tr-dialog' },
+      h('div', { class: 'src' }, it.image ? h('img', { src: it.image, alt: '', referrerpolicy: 'no-referrer', onerror: (e) => e.target.replaceWith(h('span', {}, TR_EMOJI[it.category] || '📰')) }) : h('span', {}, TR_EMOJI[it.category] || '📰'), h('div', {}, h('b', {}, it.title), h('div', { class: 'muted' }, `${trFlag(it.country)} ${it.source} · ${trAgo(it.publishedAt)}`))),
+      h('div', { class: 'ai-sec-h' }, 'Style'),
+      styles,
+      ta,
+      h('div', { class: 'opts' }, opt('credit', 'Credit the source'), opt('tags', 'Add hashtags'), pic, counter),
+      !p?.trends?.pictures && it.image ? h('div', { class: 'lock' }, '🔒 Attaching the picture comes with Premium. The link still shows the story’s picture as a preview on WhatsApp, Facebook and X.') : null,
+      h('div', { class: 'ai-sec-h' }, 'Post to'),
+      h('div', { class: 'dest' }, dest('whatsapp', '🟢 WhatsApp groups', 'primary'), dest('facebook', 'Facebook', 'fb'), dest('instagram', 'Instagram', 'ig'), dest('x', 'X', 'x')),
+      p?.trends && p.trends.daily !== null ? h('p', { class: 'hint' }, `Uses 1 of your ${p.trends.remaining} trending stories left today (the same story again is free). You can polish the wording with ✨ AI afterwards.`) : h('p', { class: 'hint' }, 'You can polish the wording with ✨ AI afterwards.')
+    ),
+  });
+  render();
+}
+
+function trBind() {
+  $('trRefresh').addEventListener('click', () => trFetch({ force: true }));
+  $('trSavedBtn').addEventListener('click', () => ((tr.savedView = !tr.savedView), renderTrends()));
+  $('trPics').addEventListener('change', (e) => ((tr.prefs.pics = e.target.checked), trSavePrefs(), trFetch()));
+  let timer = null;
+  $('trSearch').addEventListener('input', (e) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => ((tr.q = e.target.value.trim()), (tr.savedView = false), trFetch()), 450);
+  });
+  document.querySelector('[data-tab=trends]').addEventListener('click', () => trFetch());
+}
+
 // ─────────────── History ───────────────
 const hist = { items: [], filter: 'all', limit: 15, open: new Set() };
 async function histLoad() {
@@ -4675,6 +4952,7 @@ async function refreshStatus() {
   await fbLoad();
   await schedLoad();
   await histLoad();
+  await trLoadPrefs();
   await socLoad();
   await aiLoad();
   bind();
@@ -4685,6 +4963,7 @@ async function refreshStatus() {
   socBind();
   schedBind();
   histBind();
+  trBind();
   renderAll();
   renderSched();
   renderHist();

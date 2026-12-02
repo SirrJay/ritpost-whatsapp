@@ -24,6 +24,7 @@
     <button class="tab" data-tab="groups" role="tab" title="WhatsApp groups"><span class="t-ic wa"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2a8 8 0 0 0-6.9 12.04L2 18l4.08-1.07A8 8 0 1 0 10 2Zm0 1.5a6.5 6.5 0 1 1-3.3 12.1l-.26-.15-2.28.6.61-2.21-.17-.27A6.5 6.5 0 0 1 10 3.5Zm-2.6 3.1c-.17 0-.45.06-.68.32-.23.25-.9.88-.9 2.14s.92 2.48 1.05 2.65c.13.17 1.8 2.86 4.45 3.9 2.2.86 2.65.69 3.13.65.48-.05 1.55-.64 1.77-1.25.22-.62.22-1.14.15-1.25-.06-.11-.23-.17-.49-.3-.25-.13-1.54-.76-1.78-.85-.24-.08-.41-.13-.58.13-.17.25-.67.84-.82 1.01-.15.17-.3.2-.56.06-.26-.13-1.09-.4-2.07-1.27-.77-.68-1.28-1.53-1.43-1.79-.15-.25-.02-.39.11-.52.12-.11.26-.3.39-.45.13-.15.17-.25.26-.42.08-.17.04-.32-.02-.45-.07-.13-.57-1.4-.8-1.9-.2-.48-.4-.42-.56-.43h-.47Z"/></svg></span><span class="tl">WhatsApp</span> <span id="groupCount" class="badge">0</span></button>
     <button class="tab" data-tab="facebook" role="tab" title="Facebook groups and Pages"><span class="t-ic fb">f</span><span class="tl">Facebook</span> <span id="fbCount" class="badge">0</span></button>
     <button class="tab" data-tab="social" role="tab" title="Instagram and X"><span class="t-ic ig">◎</span><span class="t-ic x">𝕏</span><span class="tl">IG &amp; X</span></button>
+    <button class="tab" data-tab="trends" role="tab" title="Trending stories to repost"><span class="t-ic tr">🔥</span><span class="tl">Trending</span></button>
     <button class="tab" data-tab="schedule" role="tab" title="Scheduled posts and history">Scheduled <span id="schedCount" class="badge">0</span></button>
     <button class="tab icon-tab" data-tab="settings" role="tab" title="Settings" aria-label="Settings"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.6 1.5h2.8l.4 2.3c.5.2 1 .5 1.4.8l2.2-.8 1.4 2.4-1.8 1.5a6 6 0 0 1 0 1.6l1.8 1.5-1.4 2.4-2.2-.8c-.4.3-.9.6-1.4.8l-.4 2.3H8.6l-.4-2.3c-.5-.2-1-.5-1.4-.8l-2.2.8-1.4-2.4L5 10.3a6 6 0 0 1 0-1.6L3.2 7.2l1.4-2.4 2.2.8c.4-.3.9-.6 1.4-.8l.4-2.3ZM10 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg></button>
   </nav>
@@ -413,6 +414,31 @@
     </section>
 
     <!-- ── Scheduled ───────────────────────────── -->
+    <!-- ── Trending ────────────────────────────── -->
+    <section id="tab-trends" class="panel" hidden>
+      <div class="tr-head">
+        <div><b>🔥 Trending now</b><small id="trUpdated" class="muted"></small></div>
+        <div class="tr-actions">
+          <button type="button" class="chip-btn" id="trSavedBtn" title="Stories you saved for later">★ Saved <span id="trSavedCount"></span></button>
+          <button type="button" class="icon-btn" id="trRefresh" title="Refresh" aria-label="Refresh">⟳</button>
+        </div>
+      </div>
+      <div class="tr-chips" id="trRegions" role="tablist" aria-label="Region"></div>
+      <div class="tr-chips cats" id="trCats" role="tablist" aria-label="Category"></div>
+      <div class="tr-tools">
+        <div class="search">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 3a5.5 5.5 0 0 1 4.38 8.83l3.65 3.64-1.06 1.06-3.64-3.65A5.5 5.5 0 1 1 8.5 3Zm0 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/></svg>
+          <input id="trSearch" type="search" placeholder="Search stories, e.g. Black Stars, Davido, election">
+        </div>
+        <label class="mini-check" title="Only stories that come with a picture"><input type="checkbox" id="trPics"> With pictures</label>
+      </div>
+      <div id="trPlan" class="tr-plan" hidden></div>
+      <ul id="trList" class="tr-list" aria-live="polite"></ul>
+      <div id="trEmpty" class="empty" hidden></div>
+      <p id="trMore" class="hint" hidden></p>
+      <p class="hint tr-note">Stories come from the outlets named on each card. RitPost adds the link and a credit; post a picture only when you’re allowed to share it.</p>
+    </section>
+
     <section id="tab-schedule" class="panel" hidden>
       <div class="sched-intro">
         <div>
@@ -573,6 +599,16 @@
             <li><b>Instagram:</b> one photo or video makes a post (a single video becomes a Reel), 2–10 make a carousel, and Stories are in beta. Choose the crop.</li>
             <li><b>X:</b> up to 4 photos or 1 video. Text over 280 characters can become a numbered <b>thread</b>.</li>
             <li>Captions can follow Compose or be written separately for each platform, with saved hashtag sets and a live preview.</li>
+          </ul>
+        </details>
+
+        <details>
+          <summary>🔥 Trending stories</summary>
+          <ul>
+            <li>The <b>Trending</b> tab shows today’s top stories from Ghana, Nigeria, Kenya, Uganda, Cameroon, South Africa and more of Africa, and from around the world, plus what people are searching for.</li>
+            <li>Filter by region and by News, Gospel, Music, Entertainment, Sports, Business, Tech, Education, Health or Lifestyle; search; show only stories with pictures. <b>🔥 outlets</b> means many outlets are covering it.</li>
+            <li><b>Post this</b> writes a ready post (headline, summary, link, source and hashtags; choose a style) and sends it to your WhatsApp groups, Facebook, Instagram or X. Polish it with ✨ AI. <b>☆ Save</b> keeps a story for later.</li>
+            <li>The Free plan includes a few stories a day; Premium is unlimited and can attach the story’s picture. Always credit the source.</li>
           </ul>
         </details>
 

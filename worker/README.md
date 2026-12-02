@@ -103,6 +103,16 @@ Unsold bulk codes stay out of the main code list; pick **Bulk stock** or a batch
 - **Selling:** pick the currency the customer **paid in** next to the amount (also when giving out bulk codes or editing a code). The portal shows what it's worth in your currency, stores both, and adds sales up in your currency.
 - **In RitPost:** the upgrade window has **Show prices in**, so customers see your plan prices in their own currency (with your margin), next to your price. Turn it off in Settings.
 
+### Trending
+
+**Trending** shows what customers see in RitPost's Trending tab, with live stats (stories in the last 24 hours, sources working, stories used today by free and premium customers) and a preview by country and category.
+
+- **Sources:** 67 checked feeds from Ghana, Nigeria, Kenya, Uganda, Cameroon, South Africa, Zambia, pan-African and international outlets, plus Google's trending searches. Each shows its status (OK, or the error), stories and last check. **Check** a source now, **Turn off** / **Turn on**, **Remove**.
+- **Add a source:** paste a site's RSS or Atom feed (often `/feed` or `/rss`), name it, pick the country and category: RitPost tests it first and refuses web pages that aren't feeds.
+- **Refresh:** the server refreshes a few feeds every 2 minutes (**Feeds refreshed every 2 minutes**, 4 by default, which suits Cloudflare's free plan: every source is refreshed about every 35 minutes). On the Workers paid plan, use 12–20 for fresher stories. **Refresh feeds now** updates a batch at once.
+- **Plans:** each plan sets *Trending tab included*, *Stories posted per day* (empty = unlimited; a story counts once a day) and *Can attach the story's picture*. Free: 5 a day, no pictures, top 30 stories. Premium: unlimited, pictures, up to 80 stories.
+- Only headlines, short excerpts, links and the outlet's image address are stored, for 4 days. Pictures are fetched from the outlet only when a premium customer attaches one.
+
 ### Activity and devices
 
 - **Activity → Posting:** every posting request from RitPost: allowed, refused (with the reason the customer saw) and posts given back by stopped runs. **AI rewrites:** the last 300 AI requests.
@@ -118,6 +128,8 @@ Add people to help you sell and support customers. **Add a team member** (name, 
 | Admin | Everything except managing the team |
 | Sales | Sell codes: create, generate in bulk, give out, export, edit, renew, turn off, reset devices; sees the dashboard |
 | Support | Reset devices, turn codes (and a batch's unused codes) on/off, block abusers; can't sell |
+
+Trending sources and settings need **Settings** permission (owner and admins); everyone can see the Trending page.
 | Viewer | Look at everything, change nothing |
 
 Tick **Only sees the codes they sell** for resellers or agents. The team list shows each person's codes sold and sales for the last 30 days. **Reset password** makes a new link; **Turn off** signs them out straight away; **Remove** deletes their account (their codes keep working). The **Activity log** records who did what (kept a year).

@@ -202,6 +202,19 @@ Your text is sent only when you click **Generate**: it goes to the RitPost serve
 
 Every place you write has an emoji button: Compose, the Instagram/X caption, the review dialog and Studio's text tool. Search by word (heart, party, pray, ghana…), browse categories, pick a skin tone, and find your recently used ones first. Shift+click adds several at once.
 
+## Trending stories
+
+The **Trending** tab (🔥) lists today's top stories to repost, refreshed all day by the RitPost server from 60+ outlets: MyJoyOnline, Graphic, Yen, Punch, Vanguard, Premium Times, Channels, BellaNaija, Legit.ng, NotJustOk, Tuko, The Standard, Nation, Nile Post, Mimi Mefo Info, Daily Maverick, BBC Africa, Africanews, AllAfrica and more, international outlets (BBC, CNN, Al Jazeera, Billboard, Variety, Christian Post, Christianity Today, Our Daily Bread, NASA, TED…) and **Google's trending searches** for Ghana, Nigeria, Kenya, Uganda, Cameroon, South Africa and the US.
+
+- **Regions:** Africa, Ghana, Nigeria, Kenya, Uganda, Cameroon, South Africa, World, Everywhere, and more countries under *More…*.
+- **Categories:** trending searches, news, gospel, music, entertainment, sports, business, tech, education, health, lifestyle. Search, and *With pictures* only.
+- Stories are ranked by how recent they are and how many outlets cover them (**🔥 4 outlets**); the same story from several outlets shows once.
+- **Post this:** choose a style (headline + summary, headline + link, themed for the category, 🚨 breaking, or a question for your audience), credit the source and add hashtags, edit, then send it to **WhatsApp groups**, **Facebook**, **Instagram** or **X**. Polish it with ✨ AI. Premium can also attach the story's picture.
+- **☆ Save** keeps stories for later (*★ Saved*); **Copy link**; **Open**.
+- **Plans:** Free includes 5 stories a day (the same story reused counts once) and the top 30; Premium is unlimited, shows more and can attach pictures. The publisher sets this per plan.
+
+Share stories with a link and credit to the outlet; post a picture only when you're allowed to.
+
 ## History
 
 The **Scheduled** tab also keeps a **History** of every post you make, by hand or scheduled, on WhatsApp, Facebook, Instagram and X: the result (for example "Sent to 11 of 12 groups"), what went wrong, the mode, the files and the text. At the top: posts this week, the share delivered and the platforms used. Filter by platform; **Details** lists who it went to; **Use again** loads the message back into Compose (or the Facebook post / Instagram or X caption); **Retry failed** loads it and selects only the WhatsApp groups or Facebook groups/Pages that failed; **Copy**, **Remove**, **Export** (CSV for Excel) and **Clear**. The last 300 runs are kept, on this computer only.
@@ -254,7 +267,7 @@ Full policy: https://sirrjay.github.io/ritpost-whatsapp/store/privacy-policy.htm
 
 Your groups, messages, files and settings stay on your computer in `chrome.storage.local`. RitPost has no analytics or tracking. It only runs on `web.whatsapp.com`, `facebook.com`, `instagram.com` and `x.com`, and only acts there when you post from RitPost. RitPost Studio edits photos on your computer.
 
-RitPost talks to one server, the publisher's RitPost server, for two things: **plan limits** (before a run it sends the platform, how many groups or posts are in it, a random device id and your access code; never the message, files or group names) and **AI rewrites** (when you click Generate, the text you asked it to rewrite and your brand voice, which the server passes to OpenAI). The server keeps a usage log (time, device id, plan, access code, counts, token counts, a hashed network address) for 90 days, but never your posts.
+RitPost talks to one server, the publisher's RitPost server, for three things: **trending stories** (it sends your region/category filters and device id), **plan limits** (before a run it sends the platform, how many groups or posts are in it, a random device id and your access code; never the message, files or group names) and **AI rewrites** (when you click Generate, the text you asked it to rewrite and your brand voice, which the server passes to OpenAI). The server keeps a usage log (time, device id, plan, access code, counts, token counts, a hashed network address) for 90 days, but never your posts.
 
 ## Troubleshooting
 
