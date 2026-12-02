@@ -106,6 +106,54 @@ export const DEFAULT_SOURCES = [
   ['WW', 'trending', 'Google Trends US', 'https://trends.google.com/trending/rss?geo=US'],
 ];
 
+// Video channels (YouTube feeds include Shorts). Checked working on 2 Dec 2026. Added to existing servers once (seed level 2).
+const yt = (id) => `https://www.youtube.com/feeds/videos.xml?channel_id=${id}`;
+export const VIDEO_SOURCES = [
+  ['GH', 'news', 'JoyNews (video)', yt('UChd1DEecCRlxaa0-hvPACCw')],
+  ['GH', 'news', 'TV3 Ghana (video)', yt('UC9VSDs4ZXo3sjOoPkmW2iRQ')],
+  ['GH', 'news', 'Channel One TV (video)', yt('UCUTeE-as508hixQrNVHO7vQ')],
+  ['GH', 'entertainment', 'UTV Ghana (video)', yt('UCA2f1lPcwYpBKA4JBMBHDSQ')],
+  ['GH', 'music', 'Black Sherif (video)', yt('UCKfrbVDBEq-wcYC4rUzEosA')],
+  ['GH', 'gospel', 'Joe Mettle (video)', yt('UCEwvM8_QdsFIioyVIiGq01Q')],
+  ['NG', 'news', 'Channels Television (video)', yt('UCEXGDNclvmg6RW0vipJYsTQ')],
+  ['NG', 'news', 'Arise News (video)', yt('UCyEJX-kSj0kOOCS7Qlq2G7g')],
+  ['NG', 'music', 'Davido (video)', yt('UCkBV3nBa0iRdxEGc4DUS3xA')],
+  ['NG', 'music', 'Asake (video)', yt('UCU9R50wyBPKpdbcIScAyZig')],
+  ['NG', 'music', 'Burna Boy (video)', yt('UCEzDdNqNkT-7rSfSGSr1hWg')],
+  ['NG', 'gospel', 'Mercy Chinwo (video)', yt('UCtIRyuESlnOflQCpmk-fHUw')],
+  ['NG', 'gospel', 'Dunsin Oyekan (video)', yt('UC9unpsMUkOGDIMraqBfZtYg')],
+  ['NG', 'entertainment', 'Mark Angel Comedy (video)', yt('UCQmZ9BIYOBSkxL-eqqg5z-g')],
+  ['NG', 'entertainment', 'Broda Shaggi (video)', yt('UCG6orNVuXIICv9_ifH6msIA')],
+  ['KE', 'news', 'Citizen TV Kenya (video)', yt('UChBQgieUidXV1CmDxSdRm3g')],
+  ['KE', 'news', 'NTV Kenya (video)', yt('UCqBJ47FjJcl61fmSbcadAVg')],
+  ['KE', 'news', 'KTN News Kenya (video)', yt('UCKVsdeoHExltrWMuK0hOWmg')],
+  ['KE', 'entertainment', 'Tuko (video)', yt('UCl6ICaB9meBcSMQ5Zmr446g')],
+  ['CM', 'news', 'Équinoxe TV (video)', yt('UCXriNfPc0bkHIp0G9YTwYEw')],
+  ['CM', 'news', 'Canal2 International (video)', yt('UCli7mxfNrS0BBtlo5DwCt8Q')],
+  ['CM', 'news', 'MMI News (video)', yt('UC71KBjTx2nIxnG9n1GtWa_Q')],
+  ['ZA', 'news', 'SABC News (video)', yt('UC8yH-uI81UUtEMDsowQyx1g')],
+  ['ZA', 'news', 'eNCA (video)', yt('UCI3RT5PGmdi1KVp9FG_CneA')],
+  ['ZA', 'news', 'Newzroom Afrika (video)', yt('UCQMML3hAsx-Mz9j9ZN0tThQ')],
+  ['TZ', 'music', 'Diamond Platnumz (video)', yt('UCev-b-xy-p5fHK8x3zJyn1Q')],
+  ['AF', 'news', 'Africanews (video)', yt('UC1_E8NeF5QHY2dtdLRBCCLA')],
+  ['AF', 'news', 'BBC News Africa (video)', yt('UCvhPRRiwI1_p4OBsY0yz6mg')],
+  ['AF', 'news', 'DW Africa (video)', yt('UCRtIFvovmIXu9vQ69Tmcbow')],
+  ['WW', 'news', 'BBC News (video)', yt('UC16niRr50-MSBwiO3YDb3RA')],
+  ['WW', 'news', 'Al Jazeera English (video)', yt('UCNye-wNBqNL5ZzHSJj3l8Bg')],
+  ['WW', 'news', 'CNN (video)', yt('UCupvZG-5ko_eiXAupbDfxWw')],
+  ['WW', 'gospel', 'Elevation Worship (video)', yt('UCSf-NCzjwcnXErUBW_qeFvA')],
+  ['WW', 'gospel', 'Hillsong Worship (video)', yt('UC4q12NoPNySbVqwpw4iO5Vg')],
+  ['WW', 'music', 'Billboard (video)', yt('UCsVcseUYbYjldc-XgcsiEbg')],
+  ['WW', 'entertainment', 'Netflix (video)', yt('UCWOA1ZGywLbqmigxE4Qlvuw')],
+  ['WW', 'education', 'TED (video)', yt('UCAuUUnT6oDeKwE6v1NGQxug')],
+  ['WW', 'education', 'TED-Ed (video)', yt('UCsooa4yRKGN_zEE8iknghZA')],
+  ['WW', 'education', 'Kurzgesagt (video)', yt('UCsXVk37bltHxD1rDPwtNM8Q')],
+  ['WW', 'education', 'Khan Academy (video)', yt('UC4a-Gbdw7vOaccHmFo40b9g')],
+  ['WW', 'sports', 'ESPN (video)', yt('UCiWLfSweyRNmLpgEHekhoAg')],
+  ['WW', 'sports', 'BBC Sport (video)', yt('UCW6-BQWFA70Dyyc7ZpZ9Xlg')],
+];
+export const TREND_KINDS = { article: 'Stories', video: 'Videos', short: 'Shorts' };
+
 const UA = 'Mozilla/5.0 (compatible; RitPostBot/1.0; +https://github.com/SirrJay/ritpost-whatsapp)';
 const MAX_AGE_MS = 4 * 86400000;
 
@@ -177,6 +225,25 @@ export function parseFeed(xml, { url: feedUrl = '', limit = 40 } = {}) {
       });
       continue;
     }
+    const ytId = toText(tag(b, 'yt:videoId'));
+    if (/^[\w-]{6,20}$/.test(ytId)) {
+      const title = toText(tag(b, 'title'), 220);
+      const href = attr(b, 'link', 'href', (t) => /rel\s*=\s*["']alternate["']/i.test(t)) || '';
+      const short = /\/shorts\//.test(href);
+      if (!title) continue;
+      out.push({
+        title,
+        summary: videoSummary(tag(b, 'media:description')),
+        url: short ? `https://www.youtube.com/shorts/${ytId}` : `https://www.youtube.com/watch?v=${ytId}`,
+        image: `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`,
+        publishedAt: Date.parse(toText(tag(b, 'published'))) || Date.now(),
+        traffic: 0,
+        outlet: toText(tag(tag(b, 'author'), 'name')),
+        kind: short ? 'short' : 'video',
+        views: Number(attr(b, 'media:statistics', 'views')) || 0,
+      });
+      continue;
+    }
     const title = toText(tag(b, 'title'), 220);
     let link = toText(tag(b, 'feedburner:origLink')) || toText(tag(b, 'link'));
     if (!/^https?:/i.test(link)) link = attr(b, 'link', 'href', (t) => !/rel\s*=\s*["'](self|replies|edit|enclosure)["']/i.test(t)) || '';
@@ -209,6 +276,16 @@ export function parseFeed(xml, { url: feedUrl = '', limit = 40 } = {}) {
   return out;
 }
 
+/** A channel's description is mostly links, hashtags and "subscribe": keep the first real sentences. */
+export function videoSummary(desc) {
+  const lines = toText(desc)
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !/https?:\/\/|www\.|^#|subscribe|^(follow|watch more|get more|visit|download|join|click|like|share|stream|listen|for more|contact|booking|business enquiries)\b|follow (us|me)|turn on (the )?notification|like and share|instagram|facebook|twitter|tiktok|whatsapp channel|^©|copyright|:\s*$/i.test(l) && (l.match(/#/g) || []).length < 3);
+  const s = lines.join(' ').replace(/\s+/g, ' ').trim();
+  return s.length > 260 ? `${s.slice(0, 260).replace(/\s+\S*$/, '')}…` : s;
+}
+
 async function sha(text) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 24);
@@ -239,7 +316,9 @@ export function rankItems(items, now = Date.now()) {
   for (const tk of sets) for (const w of tk) df.set(w, (df.get(w) || 0) + 1);
   const tooCommon = Math.max(6, items.length * 0.06);
   items.forEach((it, k) => {
-    const tk = new Set([...sets[k]].filter((w) => df.get(w) <= tooCommon));
+    // Videos only group with videos (a video never hides behind an article about the same story).
+    const vid = it.kind === 'video' || it.kind === 'short';
+    const tk = new Set([...sets[k]].filter((w) => df.get(w) <= tooCommon).map((w) => (vid ? `v:${w}` : w)));
     const common = new Map();
     for (const w of tk) for (const c of index.get(w) || []) common.set(c, (common.get(c) || 0) + 1);
     let best = null;
@@ -267,8 +346,10 @@ export function rankItems(items, now = Date.now()) {
       const hours = Math.max(0, (now - it.published_at) / 3600000);
       const fresh = 1 / (1 + hours / 6) ** 1.3;
       const interest = it.traffic ? 1 + Math.log10(it.traffic) / 3 : 1;
+      // Videos: views per hour since upload (a fast-rising video is trending).
+      const pace = it.views ? 1 + Math.min(0.35, Math.log10(1 + it.views / Math.max(1, hours)) / 10) : 1;
       it.coverage = coverage;
-      it.score = fresh * (1 + 0.6 * (coverage - 1)) * interest * (it.image ? 1.08 : 1);
+      it.score = fresh * (1 + 0.6 * (coverage - 1)) * interest * pace * (it.image ? 1.08 : 1);
     }
     // One card per story: the best-scored item (with a picture when possible); the others count as coverage.
     c.items.sort((a, b) => b.score - a.score || (b.image ? 1 : 0) - (a.image ? 1 : 0));
@@ -276,24 +357,44 @@ export function rankItems(items, now = Date.now()) {
     lead.also = c.items.filter((x) => x !== lead).slice(0, 4).map((x) => ({ source: x.source_name, url: x.url }));
     out.push(lead);
   }
+  // Variety: each further story from the same outlet counts a little less, so one busy channel can't fill the list.
+  out.sort((a, b) => b.score - a.score);
+  const seen = new Map();
+  for (const it of out) {
+    const n = seen.get(it.source_id) || 0;
+    seen.set(it.source_id, n + 1);
+    it.score *= 0.82 ** n;
+  }
   return out.sort((a, b) => b.score - a.score);
 }
 
 // ─────────────── database ───────────────
 export const TREND_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS trend_sources (id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL UNIQUE, country TEXT NOT NULL, category TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, last_fetch INTEGER NOT NULL DEFAULT 0, last_ok INTEGER, last_error TEXT NOT NULL DEFAULT '', last_count INTEGER NOT NULL DEFAULT 0)",
-  "CREATE TABLE IF NOT EXISTS trend_items (id TEXT PRIMARY KEY, source_id TEXT NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', url TEXT NOT NULL, image TEXT NOT NULL DEFAULT '', published_at INTEGER NOT NULL, fetched_at INTEGER NOT NULL, country TEXT NOT NULL, category TEXT NOT NULL, traffic INTEGER NOT NULL DEFAULT 0, outlet TEXT NOT NULL DEFAULT '')",
+  "CREATE TABLE IF NOT EXISTS trend_items (id TEXT PRIMARY KEY, source_id TEXT NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', url TEXT NOT NULL, image TEXT NOT NULL DEFAULT '', published_at INTEGER NOT NULL, fetched_at INTEGER NOT NULL, country TEXT NOT NULL, category TEXT NOT NULL, traffic INTEGER NOT NULL DEFAULT 0, outlet TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'article', views INTEGER NOT NULL DEFAULT 0)",
+  'CREATE TABLE IF NOT EXISTS trend_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)',
   'CREATE INDEX IF NOT EXISTS trend_items_pub ON trend_items (published_at)',
   'CREATE INDEX IF NOT EXISTS trend_items_cc ON trend_items (country, category, published_at)',
 ];
 
+export const SEED_LEVEL = 2;
+/** First run: every default source. Later versions add their new sources once (sources the owner removed stay removed). */
 export async function seedSources(db) {
   const n = (await db.prepare('SELECT COUNT(*) AS n FROM trend_sources').first())?.n || 0;
-  if (n) return 0;
+  let level = 0;
+  try {
+    level = Number((await db.prepare("SELECT v FROM trend_meta WHERE k = 'seed'").first())?.v) || 0;
+  } catch {
+    level = 0;
+  }
+  if (n && !level) level = 1; // a 2.7 server: its sources came from level 1
+  if (level >= SEED_LEVEL) return 0;
+  const list = [...(level < 1 ? DEFAULT_SOURCES : []), ...(level < 2 ? VIDEO_SOURCES : [])];
   const now = Date.now();
-  const st = await Promise.all(DEFAULT_SOURCES.map(async ([country, category, name, url]) => db.prepare('INSERT OR IGNORE INTO trend_sources (id, name, url, country, category, enabled, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)').bind(`s${await sha(url)}`.slice(0, 13), name, url, country, category, now)));
+  const st = await Promise.all(list.map(async ([country, category, name, url]) => db.prepare('INSERT OR IGNORE INTO trend_sources (id, name, url, country, category, enabled, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)').bind(`s${await sha(url)}`.slice(0, 13), name, url, country, category, now)));
+  st.push(db.prepare("INSERT OR REPLACE INTO trend_meta (k, v) VALUES ('seed', ?)").bind(String(SEED_LEVEL)));
   for (let i = 0; i < st.length; i += 50) await db.batch(st.slice(i, i + 50));
-  return st.length;
+  return list.length;
 }
 
 /** Fetch one feed; returns parsed items or throws a short, readable error. */
@@ -331,9 +432,9 @@ export async function refreshSources(db, doFetch, { batch = 8, ids = null } = {}
           st.push(
             db
               .prepare(
-                'INSERT INTO trend_items (id, source_id, title, summary, url, image, published_at, fetched_at, country, category, traffic, outlet) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET title = excluded.title, summary = excluded.summary, image = CASE WHEN excluded.image != \'\' THEN excluded.image ELSE trend_items.image END, fetched_at = excluded.fetched_at, traffic = excluded.traffic'
+                'INSERT INTO trend_items (id, source_id, title, summary, url, image, published_at, fetched_at, country, category, traffic, outlet, kind, views) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET title = excluded.title, summary = excluded.summary, image = CASE WHEN excluded.image != \'\' THEN excluded.image ELSE trend_items.image END, fetched_at = excluded.fetched_at, traffic = excluded.traffic, kind = excluded.kind, views = excluded.views'
               )
-              .bind(await sha(it.url), s.id, it.title, it.summary, it.url, it.image || '', Math.min(it.publishedAt, now), now, s.country, s.category, it.traffic || 0, it.outlet || '')
+              .bind(await sha(it.url), s.id, it.title, it.summary, it.url, it.image || '', Math.min(it.publishedAt, now), now, s.country, s.category, it.traffic || 0, it.outlet || '', it.kind || 'article', it.views || 0)
           );
         }
         st.push(db.prepare("UPDATE trend_sources SET last_fetch = ?, last_ok = ?, last_error = '', last_count = ? WHERE id = ?").bind(now, now, items.length, s.id));
@@ -349,7 +450,7 @@ export async function refreshSources(db, doFetch, { batch = 8, ids = null } = {}
 }
 
 /** Stories for a region/category, ranked. country: a code, 'AFRICA' (all African), 'WW' or ''. */
-export async function queryTrends(db, { country = '', category = '', q = '', pictures = false, limit = 60 } = {}) {
+export async function queryTrends(db, { country = '', category = '', q = '', pictures = false, kind = '', limit = 60 } = {}) {
   const now = Date.now();
   const where = ['i.published_at > ?'];
   const args = [now - 3 * 86400000];
@@ -363,6 +464,11 @@ export async function queryTrends(db, { country = '', category = '', q = '', pic
     args.push(category);
   }
   if (pictures) where.push("i.image != ''");
+  if (kind === 'video') where.push("i.kind IN ('video', 'short')");
+  else if (kind === 'short' || kind === 'article') {
+    where.push('i.kind = ?');
+    args.push(kind);
+  }
   if (q) {
     where.push('(i.title LIKE ? OR i.summary LIKE ?)');
     args.push(`%${q}%`, `%${q}%`);
@@ -371,7 +477,24 @@ export async function queryTrends(db, { country = '', category = '', q = '', pic
     .prepare(`SELECT i.*, s.name AS source_name FROM trend_items i JOIN trend_sources s ON s.id = i.source_id WHERE s.enabled = 1 AND ${where.join(' AND ')} ORDER BY i.published_at DESC LIMIT 400`)
     .bind(...args)
     .all();
-  return rankItems(results || [], now).slice(0, limit);
+  const ranked = rankItems(results || [], now);
+  return (kind ? ranked : mixKinds(ranked)).slice(0, limit);
+}
+
+/** “All”: mostly stories, with a video after every two stories (while both last). */
+export function mixKinds(ranked) {
+  const arts = ranked.filter((i) => i.kind !== 'video' && i.kind !== 'short');
+  const vids = ranked.filter((i) => i.kind === 'video' || i.kind === 'short');
+  if (!arts.length || !vids.length) return ranked;
+  const out = [];
+  let a = 0;
+  let v = 0;
+  while (a < arts.length || v < vids.length) {
+    for (let k = 0; k < 2 && a < arts.length; k++) out.push(arts[a++]);
+    if (v < vids.length) out.push(vids[v++]);
+    if (a >= arts.length) while (v < vids.length) out.push(vids[v++]);
+  }
+  return out;
 }
 
 export const publicItem = (it) => ({
@@ -387,5 +510,7 @@ export const publicItem = (it) => ({
   publishedAt: it.published_at,
   coverage: it.coverage || 1,
   traffic: it.traffic || 0,
+  kind: it.kind || 'article',
+  views: it.views || 0,
   also: it.also || [],
 });

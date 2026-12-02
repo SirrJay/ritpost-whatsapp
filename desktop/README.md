@@ -7,7 +7,7 @@ RitPost as a computer program: one window with the **RitPost panel** on the left
 - **Desktop notifications** for scheduled posts.
 - **Proxy per profile** (optional), for agencies managing accounts in different places.
 - **Sign out of one site in one profile** (to switch WhatsApp number, for example) without touching the others.
-- **Update check:** RitPost tells you when a new version is on GitHub and downloads it in one click.
+- **Updates:** when a new version is on GitHub, RitPost asks (**Update now**, **Later** or **Skip this version**), downloads the installer inside the app with its progress on the **Update** button, installs it and opens again. Profiles, sign-ins and settings are kept. *Later* asks again the next day. On a Mac it opens the new disk image to drag RitPost onto Applications. Older versions (2.6, 2.7) show an **Update** button and a notification that download the new installer.
 - Keyboard shortcuts (Ctrl/⌘+1…4 to switch sites, Ctrl/⌘+Shift+P for the panel, zoom, back, reload), right-click menu with spelling suggestions, copy/paste and "Open link in browser".
 
 ## Install

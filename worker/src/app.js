@@ -17,7 +17,7 @@
  * Secrets: OPENAI_API_KEY, ADMIN_TOKEN (optional owner password). Binding: DB (D1).
  * The OpenAI key never leaves the server.
  */
-import { TREND_SCHEMA, TREND_CATEGORIES, TREND_COUNTRIES, seedSources, refreshSources, queryTrends, publicItem, fetchFeed } from './trends.js';
+import { TREND_SCHEMA, TREND_CATEGORIES, TREND_COUNTRIES, TREND_KINDS, seedSources, refreshSources, queryTrends, publicItem, fetchFeed } from './trends.js';
 
 
 export const PLATFORMS = ['whatsapp', 'facebook', 'instagram', 'x'];
@@ -46,7 +46,7 @@ export const DEFAULT_SETTINGS = {
   fx_manual: '', // your own fixed rates, e.g. "USD=0.065, NGN=105" (units per 1 of your currency); empty = live rates
   fx_show: true, // show plan prices in the customer's chosen currency in RitPost
   trends_on: true, // the Trending tab in RitPost
-  trends_batch: 4, // feeds refreshed every 2 minutes (raise on the Workers paid plan)
+  trends_batch: 4, // feeds refreshed every minute (raise on the Workers paid plan)
 };
 const NUM_KEYS = ['free_daily', 'free_ip_daily', 'premium_daily', 'premium_devices', 'global_daily', 'max_chars', 'price_in', 'price_out', 'fx_markup', 'trends_batch'];
 const BOOL_KEYS = ['service_on', 'free_on', 'fx_show', 'trends_on'];
@@ -224,7 +224,6 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
     ];
     for (const sql of create) await db.prepare(sql).run();
     for (const sql of TREND_SCHEMA) await db.prepare(sql).run();
-    await seedSources(db).catch(() => {});
     const cols = async (t) => {
       try {
         return new Set(((await db.prepare(`PRAGMA table_info(${t})`).all()).results || []).map((c) => c.name));
@@ -252,6 +251,10 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
     await add('codes', c, 'issued_at', 'INTEGER');
     await add('codes', c, 'pay_currency', "TEXT NOT NULL DEFAULT ''");
     await add('codes', c, 'pay_amount', 'REAL NOT NULL DEFAULT 0');
+    const ti = await cols('trend_items');
+    await add('trend_items', ti, 'kind', "TEXT NOT NULL DEFAULT 'article'");
+    await add('trend_items', ti, 'views', 'INTEGER NOT NULL DEFAULT 0');
+    await seedSources(db).catch(() => {});
     // Codes made before 2.4 were sold when created, and are active once a device uses them.
     if (await add('codes', c, 'sold_at', 'INTEGER')) await db.prepare('UPDATE codes SET sold_at = created_at WHERE sold_at IS NULL AND batch_id IS NULL').run();
     if (await add('codes', c, 'activated_at', 'INTEGER')) await db.prepare('UPDATE codes SET activated_at = COALESCE(last_used_at, created_at) WHERE activated_at IS NULL AND code IN (SELECT code FROM code_devices)').run();
@@ -289,6 +292,43 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
     settingsCache = s;
     settingsAt = Date.now();
     return s;
+  }
+
+  /** The newest RitPost release on GitHub (version and downloads), cached for 3 hours: RitPost shows an update notice. */
+  let relMem = null;
+  async function latestRelease(env) {
+    const TTL = 3 * 60 * 60 * 1000;
+    if (relMem && Date.now() - relMem.at < TTL) return relMem.rel;
+    let cached = null;
+    try {
+      cached = JSON.parse((await env.DB.prepare("SELECT value FROM settings WHERE key = 'release_cache'").first())?.value || 'null');
+    } catch {
+      cached = null;
+    }
+    if (cached && Date.now() - cached.at < TTL) return (relMem = cached).rel;
+    try {
+      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
+      const r = await doFetch('https://api.github.com/repos/SirrJay/ritpost-whatsapp/releases/latest', { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'RitPost-Server' }, signal: ctrl?.signal }).finally(() => timer && clearTimeout(timer));
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const d = await r.json();
+      const version = String(d.tag_name || '').replace(/^v/, '');
+      if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('no version');
+      const asset = (re) => (d.assets || []).find((a) => re.test(a.name))?.browser_download_url || '';
+      const rel = {
+        version,
+        page: d.html_url || '',
+        zip: asset(/^ritpost-[\d.]+\.zip$/i),
+        notes: String(d.body || '').replace(/\r/g, '').slice(0, 1500),
+        publishedAt: Date.parse(d.published_at) || null,
+      };
+      relMem = { at: Date.now(), rel };
+      await env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('release_cache', ?)").bind(JSON.stringify(relMem)).run();
+      return rel;
+    } catch {
+      if (cached) relMem = { ...cached, at: Date.now() - TTL + 15 * 60 * 1000 }; // try again in 15 minutes
+      return cached?.rel || null;
+    }
   }
 
   /** Live exchange rates for your currency (units of each currency per 1 of yours), cached for 6 hours. */
@@ -565,7 +605,7 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
     const b = await readBody(req);
     if (!b || !validInstall(b.installId)) return json({ ok: false, error: 'Bad request.', code: 'bad_request' }, 400);
     const s = await getSettings(env);
-    const base = { announcement: s.announcement || '', upgradeText: s.upgrade_text || '', upgradeUrl: s.upgrade_url || '', serviceOn: !!s.service_on, freeOn: !!s.free_on, offers: await offers(env), currency: s.currency || '', fx: s.fx_show ? await customerRates(env, s).catch(() => null) : null };
+    const base = { announcement: s.announcement || '', upgradeText: s.upgrade_text || '', upgradeUrl: s.upgrade_url || '', serviceOn: !!s.service_on, freeOn: !!s.free_on, offers: await offers(env), currency: s.currency || '', fx: s.fx_show ? await customerRates(env, s).catch(() => null) : null, latest: await latestRelease(env).catch(() => null) };
     if (register && !b.code) return json({ ok: false, error: 'Enter an access code.', code: 'invalid_code', ...base }, 400);
     const p = await resolve(env, s, b.installId, b.code, { register });
     if (p.error) {
@@ -664,10 +704,11 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
       const country = /^(AFRICA|[A-Z]{2})$/.test(String(b.country || '')) ? b.country : '';
       const category = TREND_CATEGORIES[b.category] ? b.category : '';
       const q = String(b.q || '').trim().slice(0, 60);
-      const key = `${country}|${category}|${q.toLowerCase()}|${b.pictures ? 1 : 0}`;
+      const kind = TREND_KINDS[b.kind] ? b.kind : '';
+      const key = `${country}|${category}|${q.toLowerCase()}|${b.pictures ? 1 : 0}|${kind}`;
       let hit = trendCache.get(key);
       if (!hit || Date.now() - hit.at > 120000) {
-        const items = await queryTrends(env.DB, { country, category, q, pictures: !!b.pictures, limit: 80 });
+        const items = await queryTrends(env.DB, { country, category, q, pictures: !!b.pictures, kind, limit: 80 });
         const upd = await env.DB.prepare('SELECT MAX(fetched_at) AS t FROM trend_items').first();
         hit = { at: Date.now(), items: items.map(publicItem), updatedAt: upd?.t || null };
         trendCache.set(key, hit);
@@ -675,7 +716,7 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
       }
       // Free plans see the top stories; paid plans see everything.
       const cap = p.tier === 'free' ? 30 : 80;
-      return json({ ok: true, items: hit.items.slice(0, cap), more: Math.max(0, hit.items.length - cap), updatedAt: hit.updatedAt, plan: await plan(), categories: TREND_CATEGORIES, countries: TREND_COUNTRIES });
+      return json({ ok: true, items: hit.items.slice(0, cap), more: Math.max(0, hit.items.length - cap), updatedAt: hit.updatedAt, plan: await plan(), categories: TREND_CATEGORIES, countries: TREND_COUNTRIES, kinds: TREND_KINDS });
     }
 
     const id = String(b.id || '').replace(/[^a-f0-9]/g, '').slice(0, 24);
@@ -1520,7 +1561,7 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
     }
     if (path === 'trends/preview' && method === 'POST') {
       const b = (await readBody(req)) || {};
-      const items = await queryTrends(env.DB, { country: b.country || '', category: b.category || '', q: String(b.q || '').slice(0, 60), limit: 30 });
+      const items = await queryTrends(env.DB, { country: b.country || '', category: b.category || '', kind: TREND_KINDS[b.kind] ? b.kind : '', q: String(b.q || '').slice(0, 60), limit: 30 });
       return json({ ok: true, items: items.map(publicItem) });
     }
     if (path === 'trends/refresh' && method === 'POST') {
@@ -1534,8 +1575,22 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
     if (path === 'trends/sources' && method === 'POST') {
       if (!can('settings.edit')) return forbid();
       const b = (await readBody(req)) || {};
-      const url = String(b.url || '').trim();
+      let url = String(b.url || '').trim();
       if (!/^https?:\/\/[^\s]+$/i.test(url)) return json({ ok: false, error: 'Paste the feed’s full address (https://…).' }, 400);
+      // A YouTube channel link: use the channel's video feed (it includes Shorts).
+      if (/^https?:\/\/(www\.|m\.)?youtube\.com\//i.test(url) && !/\/feeds\/videos\.xml/i.test(url)) {
+        let ch = (/\/channel\/(UC[\w-]{22})/.exec(url) || [])[1];
+        if (!ch) {
+          try {
+            const page = await (await doFetch(url.replace(/\/(videos|shorts|featured|streams)\/?$/, ''), { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', 'Accept-Language': 'en', Cookie: 'CONSENT=YES+1; SOCS=CAI' } })).text();
+            ch = (/"externalId":"(UC[\w-]{22})"/.exec(page) || /"channelId":"(UC[\w-]{22})"/.exec(page) || [])[1];
+          } catch {
+            ch = '';
+          }
+        }
+        if (!ch) return json({ ok: false, error: 'Couldn’t find that YouTube channel. Open the channel and copy its address (youtube.com/@name or youtube.com/channel/UC…).' }, 400);
+        url = `https://www.youtube.com/feeds/videos.xml?channel_id=${ch}`;
+      }
       const country = TREND_COUNTRIES[b.country] ? b.country : 'WW';
       const category = TREND_CATEGORIES[b.category] ? b.category : 'news';
       let items;
@@ -1544,7 +1599,7 @@ export function createApp({ adminHtml = '<!doctype html><title>RitPost Admin</ti
       } catch (e) {
         return json({ ok: false, error: `That address doesn’t give a feed RitPost can read (${e.message}). Look for an RSS link on the site, often /feed or /rss.` }, 400);
       }
-      const name = String(b.name || '').trim().slice(0, 60) || new URL(url).hostname.replace(/^www\./, '');
+      const name = String(b.name || '').trim().slice(0, 60) || (items[0]?.kind && items[0].outlet ? `${items[0].outlet} (video)`.slice(0, 60) : new URL(url).hostname.replace(/^www\./, ''));
       const id = `s${randomHex(6)}`;
       try {
         await env.DB.prepare('INSERT INTO trend_sources (id, name, url, country, category, enabled, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)').bind(id, name, url, country, category, Date.now()).run();

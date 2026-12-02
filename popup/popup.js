@@ -223,6 +223,13 @@ function switchTab(name) {
   $('fbStartBtn').hidden = name !== 'facebook';
   $('socStartBtn').hidden = name !== 'social';
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
+  // Keep the open tab in view when the tab bar scrolls sideways (narrow panels).
+  const bar = document.querySelector('nav.tabs');
+  const on = bar?.querySelector('.tab.active');
+  if (bar && on && bar.scrollWidth > bar.clientWidth) {
+    const l = on.offsetLeft - bar.offsetLeft;
+    if (l < bar.scrollLeft || l + on.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = Math.max(0, l - 24);
+  }
   document.querySelectorAll('.panel').forEach((p) => (p.hidden = p.id !== `tab-${name}`));
   closeMenu();
 }
@@ -3134,11 +3141,13 @@ async function aiRefreshStatus() {
     ai.plan = r.plan;
     ai.info = { announcement: r.announcement, upgradeText: r.upgradeText, upgradeUrl: r.upgradeUrl, offers: r.offers || [], fx: r.fx || null };
     ai.codeError = '';
+    renderUpdateBar(r.latest).catch(() => {});
   } catch (e) {
     // A stored code that stopped working: say why and fall back to the free plan.
     if (e.plan) ai.plan = e.plan;
     ai.codeError = e.code && /code/.test(e.code) ? e.message : '';
     if (e.info) ai.info = { announcement: e.info.announcement, upgradeText: e.info.upgradeText, upgradeUrl: e.info.upgradeUrl, offers: e.info.offers || [], fx: e.info.fx || null };
+    if (e.info?.latest) renderUpdateBar(e.info.latest).catch(() => {});
     else if (!ai.plan) ai.info = { ...ai.info, error: e.message };
   }
   planRemember();
@@ -4203,6 +4212,115 @@ function renderSched() {
   );
 }
 
+// ─────────────── Side-scrolling rows ───────────────
+/** Make a row scroll sideways with a thin scroll bar, ‹ › buttons at the edges, mouse drag and the wheel. */
+function hscroll(el, cls = '') {
+  if (!el || el.parentElement?.classList.contains('hs')) return;
+  const wrap = h('div', { class: `hs ${cls}`.trim() });
+  el.replaceWith(wrap);
+  el.classList.add('hs-in');
+  const step = () => Math.max(120, el.clientWidth * 0.7);
+  const btn = (side, label) =>
+    h('button', { type: 'button', class: `hs-btn ${side}`, tabindex: '-1', 'aria-label': side === 'l' ? 'Scroll left' : 'Scroll right', onclick: () => el.scrollBy({ left: side === 'l' ? -step() : step(), behavior: 'smooth' }) }, h('span', {}, label));
+  wrap.append(btn('l', '‹'), el, btn('r', '›'));
+  const sync = () => {
+    const max = el.scrollWidth - el.clientWidth;
+    wrap.classList.toggle('can-l', el.scrollLeft > 2);
+    wrap.classList.toggle('can-r', max > 2 && el.scrollLeft < max - 2);
+  };
+  el.addEventListener('scroll', sync, { passive: true });
+  new ResizeObserver(sync).observe(el);
+  new MutationObserver(sync).observe(el, { childList: true });
+  // The mouse wheel scrolls the row sideways when it can.
+  el.addEventListener(
+    'wheel',
+    (e) => {
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || el.scrollWidth <= el.clientWidth) return;
+      const max = el.scrollWidth - el.clientWidth;
+      if ((e.deltaY < 0 && el.scrollLeft <= 0) || (e.deltaY > 0 && el.scrollLeft >= max)) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    },
+    { passive: false }
+  );
+  // Drag with the mouse (touch and pens scroll natively).
+  let drag = null;
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || el.scrollWidth <= el.clientWidth || e.target.closest('select, input')) return;
+    drag = { x: e.clientX, left: el.scrollLeft, moved: false, id: e.pointerId };
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) < 6) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      el.classList.add('dragging');
+      el.setPointerCapture(e.pointerId);
+    }
+    el.scrollLeft = drag.left - dx;
+  });
+  const end = () => {
+    if (drag?.moved) {
+      // Swallow the click that ends a drag, so a chip isn't chosen by accident.
+      el.addEventListener('click', (ev) => (ev.stopPropagation(), ev.preventDefault()), { capture: true, once: true });
+      setTimeout(() => el.classList.remove('dragging'), 0);
+    }
+    drag = null;
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('lostpointercapture', () => el.classList.remove('dragging'));
+  sync();
+  return wrap;
+}
+
+// ─────────────── Update notice ───────────────
+const verNewer = (a, b) => {
+  const x = String(a).split('.').map(Number);
+  const y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+/** Copies loaded from a folder (not the Chrome Web Store) don't update themselves: tell them a new version is out. */
+async function renderUpdateBar(latest) {
+  const bar = $('updateBar');
+  if (!bar) return;
+  const m = chrome.runtime.getManifest();
+  const desktop = location.protocol === 'rp:'; // the desktop app checks for its own updates
+  const fromStore = !!m.update_url;
+  if (!latest?.version || desktop || fromStore || !verNewer(latest.version, m.version)) return (bar.hidden = true);
+  const { updateDismissed } = await chrome.storage.local.get('updateDismissed');
+  if (updateDismissed?.version === latest.version && Date.now() - updateDismissed.at < 3 * 86400000) return (bar.hidden = true);
+  setChildren(
+    bar,
+    h('span', {}, '🎉'),
+    h('span', {}, h('b', {}, `RitPost ${latest.version} is available`), ` · you have ${m.version}`),
+    h('span', { class: 'sp' }),
+    latest.page ? h('a', { class: 'link', href: latest.page, target: '_blank', rel: 'noopener' }, 'What’s new') : null,
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn primary sm',
+        onclick: () => {
+          if (latest.zip) chrome.downloads ? chrome.downloads.download({ url: latest.zip }) : window.open(latest.zip, '_blank');
+          else if (latest.page) window.open(latest.page, '_blank');
+          openDialog({
+            title: `Update to RitPost ${latest.version}`,
+            confirmText: 'OK',
+            onConfirm: () => true,
+            body: h('div', {}, h('ol', { class: 'steps' }, h('li', {}, 'Unzip the download over your RitPost folder (replace the files).'), h('li', {}, 'Open chrome://extensions and click ⟳ on RitPost.'), h('li', {}, 'Your groups, templates, schedules and settings are kept.'))),
+          });
+        },
+      },
+      'Download'
+    ),
+    h('button', { type: 'button', class: 'x', title: 'Remind me later', 'aria-label': 'Close', onclick: () => ((bar.hidden = true), persist({ updateDismissed: { version: latest.version, at: Date.now() } })) }, '✕')
+  );
+  bar.hidden = false;
+}
+
 // ─────────────── Trending ───────────────
 // Windows can't draw flag emoji (they show as letters), so there the names stand alone.
 const NO_FLAGS = /win/i.test(navigator.userAgentData?.platform || navigator.platform || '');
@@ -4210,12 +4328,19 @@ const flagOr = (flag) => (NO_FLAGS ? '' : `${flag} `);
 const TR_REGIONS = [['AFRICA', '🌍 Africa'], ['GH', `${flagOr('🇬🇭')}Ghana`], ['NG', `${flagOr('🇳🇬')}Nigeria`], ['KE', `${flagOr('🇰🇪')}Kenya`], ['UG', `${flagOr('🇺🇬')}Uganda`], ['CM', `${flagOr('🇨🇲')}Cameroon`], ['ZA', `${flagOr('🇿🇦')}South Africa`], ['WW', '🌐 World'], ['', 'Everywhere']];
 const TR_CATS = [['', 'All'], ['trending', '🔥 Trending searches'], ['news', '📰 News'], ['gospel', '🙏 Gospel'], ['music', '🎶 Music'], ['entertainment', '🎬 Entertainment'], ['sports', '⚽ Sports'], ['business', '💼 Business'], ['tech', '💡 Tech'], ['education', '📚 Education'], ['health', '🩺 Health'], ['lifestyle', '✨ Lifestyle']];
 const TR_EMOJI = { news: '📰', gospel: '🙏', music: '🎶', entertainment: '🎬', sports: '⚽', business: '💼', tech: '💡', education: '📚', health: '🩺', lifestyle: '✨', trending: '🔥' };
-const tr = { items: [], countries: {}, categories: {}, prefs: { country: 'AFRICA', category: '', pics: false, style: 'summary', credit: true, tags: true }, q: '', loading: false, loadedAt: 0, saved: [], savedView: false, more: 0, updatedAt: null, error: '' };
+const TR_KINDS = [['', 'All'], ['article', '📰 Stories'], ['video', '▶️ Videos'], ['short', '⚡ Shorts']];
+const tr = { items: [], countries: {}, categories: {}, prefs: { country: 'AFRICA', category: '', kind: '', sort: 'top', pics: false, style: 'summary', credit: true, tags: true }, q: '', loading: false, loadedAt: 0, saved: [], posted: {}, savedView: false, more: 0, updatedAt: null, error: '', seq: 0, fresh: 0 };
+const trIsVideo = (it) => it.kind === 'video' || it.kind === 'short';
+const trViews = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}K` : String(n)).replace('.0', '');
 async function trLoadPrefs() {
-  const d = await chrome.storage.local.get(['trendPrefs', 'trendSaved']);
+  const d = await chrome.storage.local.get(['trendPrefs', 'trendSaved', 'trendPosted']);
   Object.assign(tr.prefs, d.trendPrefs || {});
   tr.saved = Array.isArray(d.trendSaved) ? d.trendSaved : [];
+  // Stories posted in the last 4 days (they leave the list after that).
+  const cut = Date.now() - 4 * 86400000;
+  tr.posted = Object.fromEntries(Object.entries(d.trendPosted || {}).filter(([, t]) => t > cut));
 }
+const trMarkPosted = (id) => ((tr.posted[id] = Date.now()), persist({ trendPosted: tr.posted }));
 const trSavePrefs = () => persist({ trendPrefs: tr.prefs });
 const trSaveSaved = () => persist({ trendSaved: tr.saved.slice(0, 100) });
 const trAgo = (t) => {
@@ -4224,15 +4349,27 @@ const trAgo = (t) => {
 };
 const trFlag = (c) => (c === 'WW' ? '🌐' : c === 'AF' ? '🌍' : NO_FLAGS ? c : tr.countries[c]?.flag || '🌍');
 
-async function trFetch({ force = false } = {}) {
+async function trFetch({ force = false, quiet = false } = {}) {
   if (!window.RitAI?.hasServer()) return;
-  if (tr.loading) return;
   if (!force && Date.now() - tr.loadedAt < 4 * 60000 && tr.items.length && tr.key === trKey()) return renderTrends();
-  tr.loading = true;
+  // The newest request wins: changing a filter while a list loads is never lost.
+  const seq = ++tr.seq;
+  tr.abort?.abort();
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  tr.abort = ctrl;
+  if (!quiet) tr.loading = true;
   tr.key = trKey();
-  renderTrends();
+  if (!quiet) renderTrends();
   try {
-    const r = await window.RitAI.trends({ installId: ai.installId, code: ai.code, country: tr.prefs.country, category: tr.prefs.category, q: tr.q, pictures: tr.prefs.pics });
+    const r = await window.RitAI.trends({ installId: ai.installId, code: ai.code, country: tr.prefs.country, category: tr.prefs.category, q: tr.q, pictures: tr.prefs.pics, kind: tr.prefs.kind, signal: ctrl?.signal });
+    if (seq !== tr.seq) return;
+    const before = new Set(tr.items.map((x) => x.id));
+    tr.fresh = quiet ? (r.items || []).filter((x) => !before.has(x.id)).length : 0;
+    if (quiet && tr.fresh) {
+      tr.pending = r;
+      return renderTrends();
+    }
+    tr.pending = null;
     tr.items = r.items || [];
     tr.more = r.more || 0;
     tr.countries = r.countries || tr.countries;
@@ -4245,14 +4382,31 @@ async function trFetch({ force = false } = {}) {
       planRemember();
     }
   } catch (e) {
-    tr.error = e.message;
+    if (seq !== tr.seq || e.name === 'AbortError') return;
+    if (!quiet) tr.error = e.message;
     if (e.plan) ai.plan = e.plan;
   } finally {
-    tr.loading = false;
-    renderTrends();
+    if (seq === tr.seq) {
+      tr.loading = false;
+      renderTrends();
+    }
   }
 }
-const trKey = () => `${tr.prefs.country}|${tr.prefs.category}|${tr.q}|${tr.prefs.pics}`;
+const trKey = () => `${tr.prefs.country}|${tr.prefs.category}|${tr.q}|${tr.prefs.pics}|${tr.prefs.kind}`;
+/** Show the stories that arrived in the background. */
+function trShowFresh() {
+  const r = tr.pending;
+  tr.pending = null;
+  tr.fresh = 0;
+  if (r) {
+    tr.items = r.items || [];
+    tr.more = r.more || 0;
+    tr.updatedAt = r.updatedAt;
+    tr.loadedAt = Date.now();
+  }
+  renderTrends();
+  $('tab-trends').scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
 
 function trPlanLine() {
   const el = $('trPlan');
@@ -4271,24 +4425,36 @@ function trPlanLine() {
 
 function trCard(it) {
   const saved = tr.saved.some((s) => s.id === it.id);
+  const video = trIsVideo(it);
   const img = it.image ? h('img', { class: 'pic', src: it.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null;
-  if (img) img.addEventListener('error', () => (img.remove(), li.classList.add('noimg')));
+  const media = !img ? null : video ? h('a', { class: 'thumb', href: it.url, target: '_blank', rel: 'noopener', title: 'Watch on YouTube' }, img, h('span', { class: 'play' }, h('span', {}, '▶')), h('span', { class: 'kind' }, it.kind === 'short' ? 'Shorts' : 'Video')) : img;
+  if (img) img.addEventListener('error', () => (media.remove(), li.classList.add('noimg')));
   const li = h(
     'li',
-    { class: `tr-card${it.image ? '' : ' noimg'}` },
-    img,
+    { class: `tr-card${it.image ? '' : ' noimg'}${it.kind === 'short' ? ' short' : ''}` },
+    media,
     h(
       'div',
       { class: 'body' },
       h('div', { class: 'ttl', title: it.title }, it.title),
-      h('div', { class: 'meta' }, h('span', {}, `${trFlag(it.country)} ${it.source || it.feed}`), h('span', {}, `· ${trAgo(it.publishedAt)}`), h('span', {}, `· ${TR_EMOJI[it.category] || ''} ${tr.categories[it.category] || it.category}`), it.coverage > 1 ? h('span', { class: 'hot', title: it.also?.map((a) => a.source).join(', ') }, `🔥 ${it.coverage} outlets`) : null),
+      h(
+        'div',
+        { class: 'meta' },
+        h('span', {}, `${trFlag(it.country)} ${it.source || it.feed}`),
+        h('span', {}, `· ${trAgo(it.publishedAt)}`),
+        h('span', {}, `· ${TR_EMOJI[it.category] || ''} ${tr.categories[it.category] || it.category}`),
+        video ? h('span', { class: 'vid' }, it.kind === 'short' ? '⚡ Short' : '▶ Video') : null,
+        it.views ? h('span', { title: `${it.views.toLocaleString()} views` }, `· 👁 ${trViews(it.views)}`) : null,
+        it.coverage > 1 ? h('span', { class: 'hot', title: it.also?.map((a) => a.source).join(', ') }, `🔥 ${it.coverage} outlets`) : null,
+        tr.posted[it.id] ? h('span', { class: 'posted', title: `You used this ${trAgo(tr.posted[it.id])}` }, '✓ Posted') : null
+      ),
       it.summary ? h('div', { class: 'sum' }, it.summary) : null
     ),
     h(
       'div',
       { class: 'acts' },
-      h('button', { type: 'button', class: 'btn primary sm', onclick: () => trPostDialog(it) }, '✍️ Post this'),
-      h('a', { class: 'link', href: it.url, target: '_blank', rel: 'noopener' }, 'Open'),
+      h('button', { type: 'button', class: 'btn primary sm', onclick: () => trPostDialog(it) }, video ? '✍️ Share video' : '✍️ Post this'),
+      h('a', { class: 'link', href: it.url, target: '_blank', rel: 'noopener' }, video ? 'Watch' : 'Open'),
       h('button', { type: 'button', class: 'link', onclick: () => navigator.clipboard?.writeText(it.url).then(() => toast('Link copied'), () => toast('Couldn’t copy', true)) }, 'Copy link'),
       h(
         'button',
@@ -4310,9 +4476,22 @@ function trCard(it) {
   return li;
 }
 
+/** Re-fill a side-scrolling row without losing its scroll position; keep the chosen chip in view. */
+function fillRow(el, ...kids) {
+  const x = el.scrollLeft;
+  setChildren(el, ...kids);
+  el.scrollLeft = x;
+  const on = el.querySelector('.on');
+  if (on) {
+    const l = on.offsetLeft - el.offsetLeft;
+    if (l < el.scrollLeft + 24) el.scrollLeft = Math.max(0, l - 30);
+    else if (l + on.offsetWidth > el.scrollLeft + el.clientWidth - 24) el.scrollLeft = l + on.offsetWidth - el.clientWidth + 30;
+  }
+  el.dispatchEvent(new Event('scroll'));
+}
 function renderTrends() {
   if (!$('tab-trends')) return;
-  setChildren(
+  fillRow(
     $('trRegions'),
     ...TR_REGIONS.map(([c, label]) => h('button', { type: 'button', class: !tr.savedView && tr.prefs.country === c ? 'on' : '', onclick: () => ((tr.prefs.country = c), (tr.savedView = false), trSavePrefs(), trFetch()) }, label)),
     h(
@@ -4324,20 +4503,23 @@ function renderTrends() {
         .map(([c, x]) => h('option', { value: c, selected: tr.prefs.country === c }, `${flagOr(x.flag)}${x.name}`))
     )
   );
-  setChildren($('trCats'), ...TR_CATS.map(([c, label]) => h('button', { type: 'button', class: !tr.savedView && tr.prefs.category === c ? 'on' : '', onclick: () => ((tr.prefs.category = c), (tr.savedView = false), trSavePrefs(), trFetch()) }, label)));
+  fillRow($('trCats'), ...TR_CATS.map(([c, label]) => h('button', { type: 'button', class: !tr.savedView && tr.prefs.category === c ? 'on' : '', onclick: () => ((tr.prefs.category = c), (tr.savedView = false), trSavePrefs(), trFetch()) }, label)));
+  fillRow($('trKinds'), ...TR_KINDS.map(([k, label]) => h('button', { type: 'button', class: !tr.savedView && (tr.prefs.kind || '') === k ? 'on' : '', 'aria-selected': String((tr.prefs.kind || '') === k), onclick: () => ((tr.prefs.kind = k), (tr.savedView = false), trSavePrefs(), trFetch()) }, label)));
+  $('trSort').value = tr.prefs.sort === 'latest' ? 'latest' : 'top';
   $('trPics').checked = !!tr.prefs.pics;
   $('trSavedBtn').classList.toggle('on', tr.savedView);
   $('trSavedCount').textContent = tr.saved.length ? `(${tr.saved.length})` : '';
   $('trUpdated').textContent = tr.savedView ? ' · your saved stories' : tr.updatedAt ? ` · updated ${trAgo(tr.updatedAt)}` : '';
   trPlanLine();
-  const list = tr.savedView ? tr.saved : tr.items;
+  let list = tr.savedView ? tr.saved : tr.items;
+  if (!tr.savedView && tr.prefs.sort === 'latest') list = [...list].sort((a, b) => b.publishedAt - a.publishedAt);
   if (tr.loading && !tr.savedView) {
     setChildren($('trList'), ...[1, 2, 3, 4].map(() => h('li', { class: 'tr-skel' })));
     $('trEmpty').hidden = true;
     $('trMore').hidden = true;
     return;
   }
-  setChildren($('trList'), ...list.map(trCard));
+  setChildren($('trList'), !tr.savedView && tr.fresh ? h('button', { type: 'button', class: 'tr-new', onclick: trShowFresh }, `↑ ${tr.fresh} new ${tr.fresh === 1 ? 'story' : 'stories'}`) : null, ...list.map(trCard));
   $('trEmpty').hidden = list.length > 0;
   setChildren(
     $('trEmpty'),
@@ -4345,7 +4527,7 @@ function renderTrends() {
       ? [h('p', {}, h('strong', {}, 'Couldn’t load trending stories')), h('p', { class: 'muted' }, tr.error), h('button', { type: 'button', class: 'btn secondary sm', onclick: () => trFetch({ force: true }) }, 'Try again')]
       : tr.savedView
         ? [h('p', {}, h('strong', {}, 'Nothing saved yet')), h('p', { class: 'muted' }, 'Tap ☆ Save on a story to keep it for later.')]
-        : [h('p', {}, h('strong', {}, 'No stories here right now')), h('p', { class: 'muted' }, 'Try another region or category, or clear the search.')])
+        : [h('p', {}, h('strong', {}, tr.prefs.kind === 'short' ? 'No Shorts here right now' : tr.prefs.kind === 'video' ? 'No videos here right now' : 'No stories here right now')), h('p', { class: 'muted' }, 'Try another region, category or type, or clear the search.')])
   );
   $('trMore').hidden = tr.savedView || !tr.more;
   $('trMore').textContent = tr.more ? `${tr.more} more stories with Premium.` : '';
@@ -4353,24 +4535,28 @@ function renderTrends() {
 
 /** Ready-to-post wording for a story. */
 function trText(it, style, { credit = true, tags = true } = {}) {
-  const e = TR_EMOJI[it.category] || '📰';
+  const video = trIsVideo(it);
+  const e = video ? (it.kind === 'short' ? '⚡' : '▶️') : TR_EMOJI[it.category] || '📰';
   const sum = String(it.summary || '').replace(/^Trending search: .*$/, '').trim();
   const short = sum.length > 260 ? `${sum.slice(0, 260).replace(/\s+\S*$/, '')}…` : sum;
   const country = tr.countries[it.country]?.name;
   const hashtags = tags
     ? [country && !/World|pan-African/.test(country) ? `#${country.replace(/[^A-Za-z]/g, '')}` : '', { news: '#News', gospel: '#Gospel', music: '#NewMusic', entertainment: '#Entertainment', sports: '#Sports', business: '#Business', tech: '#Tech', education: '#Education', health: '#Health', lifestyle: '#Lifestyle', trending: '#Trending' }[it.category] || '', it.coverage >= 3 ? '#Breaking' : '']
+        .concat(video ? [it.kind === 'short' ? '#Shorts' : '#Video'] : [])
         .filter(Boolean)
         .join(' ')
     : '';
   const lines = [];
+  const more = video ? '👉 Watch' : '👉 Read more';
   if (style === 'headline') lines.push(`${e} ${it.title}`, '', it.url);
-  else if (style === 'breaking') lines.push(`🚨 *BREAKING:* ${it.title}`, short ? `\n${short}` : '', '', `👉 Read more: ${it.url}`);
+  else if (style === 'breaking') lines.push(`🚨 *BREAKING:* ${it.title}`, short ? `\n${short}` : '', '', `${more}: ${it.url}`);
   else if (style === 'question') lines.push(`${e} ${it.title}`, short ? `\n${short}` : '', '', 'What do you think? 👇', it.url);
   else if (style === 'theme') {
     const intro = { gospel: '🙏 Be blessed:', music: '🎶 New on the music scene:', entertainment: '🎬 Entertainment update:', sports: '⚽ Sports update:', education: '📚 Did you know?', business: '💼 Business update:', tech: '💡 Tech update:', health: '🩺 Health update:', lifestyle: '✨ Worth a read:', trending: '🔥 Everyone’s talking about this:' }[it.category] || '📰 In the news:';
-    lines.push(`${intro} *${it.title}*`, short ? `\n${short}` : '', '', `🔗 ${it.url}`);
-  } else lines.push(`${e} *${it.title}*`, short ? `\n${short}` : '', '', `🔗 ${it.url}`);
-  if (credit && it.source) lines.push('', `Source: ${it.source}`);
+    lines.push(`${video ? `${intro.replace(/:$/, '')} 🎥` : intro} *${it.title}*`, short ? `\n${short}` : '', '', `${video ? '▶️' : '🔗'} ${it.url}`);
+  } else if (video) lines.push(`${e} *${it.title}*`, short ? `\n${short}` : '', '', `${it.kind === 'short' ? '⚡ Watch the short' : '▶️ Watch'}: ${it.url}`);
+  else lines.push(`${e} *${it.title}*`, short ? `\n${short}` : '', '', `🔗 ${it.url}`);
+  if (credit && it.source) lines.push('', `${video ? 'Video' : 'Source'}: ${it.source}`);
   if (hashtags) lines.push('', hashtags);
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
@@ -4396,7 +4582,8 @@ function trPostDialog(it) {
     )
   );
   const opt = (key, label) => h('label', { class: 'mini-check' }, h('input', { type: 'checkbox', checked: tr.prefs[key] !== false, onchange: (e) => ((tr.prefs[key] = e.target.checked), trSavePrefs(), render()) }), label);
-  const pic = h('label', { class: 'mini-check', title: canPic ? 'Attach the story’s picture' : '' }, h('input', { type: 'checkbox', checked: withPic, disabled: !canPic, onchange: (e) => ((withPic = e.target.checked), (tr.prefs.pic = withPic), trSavePrefs()) }), 'Attach the picture');
+  const video = trIsVideo(it);
+  const pic = h('label', { class: 'mini-check', title: canPic ? (video ? 'Attach the video’s thumbnail picture' : 'Attach the story’s picture') : '' }, h('input', { type: 'checkbox', checked: withPic, disabled: !canPic, onchange: (e) => ((withPic = e.target.checked), (tr.prefs.pic = withPic), trSavePrefs()) }), video ? 'Attach the thumbnail' : 'Attach the picture');
   const go = async (where, btn) => {
     btn.disabled = true;
     try {
@@ -4408,6 +4595,7 @@ function trPostDialog(it) {
       return toast(e.message, true);
     }
     aiRefreshStatus();
+    trMarkPosted(it.id);
     const text = ta.value.trim();
     if (withPic) {
       try {
@@ -4439,6 +4627,7 @@ function trPostDialog(it) {
       switchTab('social');
       toast(where === 'instagram' && !withPic ? 'Ready for Instagram: add a photo (Instagram needs one)' : `Ready for ${platLabel(where)}`);
     }
+    renderTrends();
   };
   const dest = (where, label, cls) => {
     const b = h('button', { type: 'button', class: `btn ${cls}` }, label);
@@ -4446,17 +4635,18 @@ function trPostDialog(it) {
     return b;
   };
   openDialog({
-    title: '✍️ Post this story',
+    title: video ? (it.kind === 'short' ? '⚡ Share this short' : '▶️ Share this video') : '✍️ Post this story',
     hideConfirm: true,
     body: h(
       'div',
       { class: 'tr-dialog' },
-      h('div', { class: 'src' }, it.image ? h('img', { src: it.image, alt: '', referrerpolicy: 'no-referrer', onerror: (e) => e.target.replaceWith(h('span', {}, TR_EMOJI[it.category] || '📰')) }) : h('span', {}, TR_EMOJI[it.category] || '📰'), h('div', {}, h('b', {}, it.title), h('div', { class: 'muted' }, `${trFlag(it.country)} ${it.source} · ${trAgo(it.publishedAt)}`))),
+      h('div', { class: `src${video ? ' video' : ''}` }, it.image ? h('img', { src: it.image, alt: '', referrerpolicy: 'no-referrer', onerror: (e) => e.target.replaceWith(h('span', {}, TR_EMOJI[it.category] || '📰')) }) : h('span', {}, TR_EMOJI[it.category] || '📰'), h('div', {}, h('b', {}, it.title), h('div', { class: 'muted' }, `${trFlag(it.country)} ${it.source} · ${trAgo(it.publishedAt)}`))),
       h('div', { class: 'ai-sec-h' }, 'Style'),
       styles,
       ta,
       h('div', { class: 'opts' }, opt('credit', 'Credit the source'), opt('tags', 'Add hashtags'), pic, counter),
-      !p?.trends?.pictures && it.image ? h('div', { class: 'lock' }, '🔒 Attaching the picture comes with Premium. The link still shows the story’s picture as a preview on WhatsApp, Facebook and X.') : null,
+      video ? h('div', { class: 'lock' }, '▶️ The link plays the video: WhatsApp, Facebook and X show it with a play button. RitPost shares the link, not the video file.') : null,
+      !p?.trends?.pictures && it.image ? h('div', { class: 'lock' }, `🔒 Attaching the ${video ? 'thumbnail' : 'picture'} comes with Premium. The link still shows ${video ? 'the video' : 'the story’s picture'} as a preview on WhatsApp, Facebook and X.`) : null,
       h('div', { class: 'ai-sec-h' }, 'Post to'),
       h('div', { class: 'dest' }, dest('whatsapp', '🟢 WhatsApp groups', 'primary'), dest('facebook', 'Facebook', 'fb'), dest('instagram', 'Instagram', 'ig'), dest('x', 'X', 'x')),
       p?.trends && p.trends.daily !== null ? h('p', { class: 'hint' }, `Uses 1 of your ${p.trends.remaining} trending stories left today (the same story again is free). You can polish the wording with ✨ AI afterwards.`) : h('p', { class: 'hint' }, 'You can polish the wording with ✨ AI afterwards.')
@@ -4466,6 +4656,12 @@ function trPostDialog(it) {
 }
 
 function trBind() {
+  hscroll($('trRegions'));
+  hscroll($('trCats'));
+  hscroll($('trKinds'));
+  $('trSort').addEventListener('change', (e) => ((tr.prefs.sort = e.target.value), trSavePrefs(), renderTrends()));
+  // While the tab is open, check for new stories every 5 minutes (shown as “↑ new stories”, never a jump).
+  setInterval(() => document.body.dataset.tab === 'trends' && !document.hidden && !tr.savedView && !tr.loading && trFetch({ force: true, quiet: true }), 5 * 60000);
   $('trRefresh').addEventListener('click', () => trFetch({ force: true }));
   $('trSavedBtn').addEventListener('click', () => ((tr.savedView = !tr.savedView), renderTrends()));
   $('trPics').addEventListener('change', (e) => ((tr.prefs.pics = e.target.checked), trSavePrefs(), trFetch()));
@@ -4964,6 +5160,7 @@ async function refreshStatus() {
   schedBind();
   histBind();
   trBind();
+  hscroll(document.querySelector("nav.tabs"), "tabs-hs");
   renderAll();
   renderSched();
   renderHist();

@@ -19,6 +19,8 @@
     </button>
   </header>
 
+  <div id="updateBar" class="update-bar" hidden></div>
+
   <nav class="tabs" role="tablist">
     <button class="tab active" data-tab="compose" role="tab">Compose</button>
     <button class="tab" data-tab="groups" role="tab" title="WhatsApp groups"><span class="t-ic wa"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2a8 8 0 0 0-6.9 12.04L2 18l4.08-1.07A8 8 0 1 0 10 2Zm0 1.5a6.5 6.5 0 1 1-3.3 12.1l-.26-.15-2.28.6.61-2.21-.17-.27A6.5 6.5 0 0 1 10 3.5Zm-2.6 3.1c-.17 0-.45.06-.68.32-.23.25-.9.88-.9 2.14s.92 2.48 1.05 2.65c.13.17 1.8 2.86 4.45 3.9 2.2.86 2.65.69 3.13.65.48-.05 1.55-.64 1.77-1.25.22-.62.22-1.14.15-1.25-.06-.11-.23-.17-.49-.3-.25-.13-1.54-.76-1.78-.85-.24-.08-.41-.13-.58.13-.17.25-.67.84-.82 1.01-.15.17-.3.2-.56.06-.26-.13-1.09-.4-2.07-1.27-.77-.68-1.28-1.53-1.43-1.79-.15-.25-.02-.39.11-.52.12-.11.26-.3.39-.45.13-.15.17-.25.26-.42.08-.17.04-.32-.02-.45-.07-.13-.57-1.4-.8-1.9-.2-.48-.4-.42-.56-.43h-.47Z"/></svg></span><span class="tl">WhatsApp</span> <span id="groupCount" class="badge">0</span></button>
@@ -425,10 +427,17 @@
       </div>
       <div class="tr-chips" id="trRegions" role="tablist" aria-label="Region"></div>
       <div class="tr-chips cats" id="trCats" role="tablist" aria-label="Category"></div>
+      <div class="tr-row">
+        <div class="seg" id="trKinds" role="tablist" aria-label="Type"></div>
+        <select id="trSort" title="Order" aria-label="Order">
+          <option value="top">🔥 Top</option>
+          <option value="latest">🕒 Latest</option>
+        </select>
+      </div>
       <div class="tr-tools">
         <div class="search">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 3a5.5 5.5 0 0 1 4.38 8.83l3.65 3.64-1.06 1.06-3.64-3.65A5.5 5.5 0 1 1 8.5 3Zm0 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/></svg>
-          <input id="trSearch" type="search" placeholder="Search stories, e.g. Black Stars, Davido, election">
+          <input id="trSearch" type="search" placeholder="Search stories and videos, e.g. Black Stars, Davido">
         </div>
         <label class="mini-check" title="Only stories that come with a picture"><input type="checkbox" id="trPics"> With pictures</label>
       </div>
@@ -436,7 +445,7 @@
       <ul id="trList" class="tr-list" aria-live="polite"></ul>
       <div id="trEmpty" class="empty" hidden></div>
       <p id="trMore" class="hint" hidden></p>
-      <p class="hint tr-note">Stories come from the outlets named on each card. RitPost adds the link and a credit; post a picture only when you’re allowed to share it.</p>
+      <p class="hint tr-note">Stories and videos come from the outlets and channels named on each card. RitPost shares the link (WhatsApp, Facebook and X show the picture or video player from it) and a credit; attach a picture only when you’re allowed to share it.</p>
     </section>
 
     <section id="tab-schedule" class="panel" hidden>
@@ -606,7 +615,8 @@
           <summary>🔥 Trending stories</summary>
           <ul>
             <li>The <b>Trending</b> tab shows today’s top stories from Ghana, Nigeria, Kenya, Uganda, Cameroon, South Africa and more of Africa, and from around the world, plus what people are searching for.</li>
-            <li>Filter by region and by News, Gospel, Music, Entertainment, Sports, Business, Tech, Education, Health or Lifestyle; search; show only stories with pictures. <b>🔥 outlets</b> means many outlets are covering it.</li>
+            <li>Filter by region and by News, Gospel, Music, Entertainment, Sports, Business, Tech, Education, Health or Lifestyle; choose <b>Stories</b>, <b>▶️ Videos</b> or <b>⚡ Shorts</b>, and <b>Top</b> or <b>Latest</b>; search; show only stories with pictures. <b>🔥 outlets</b> means many outlets are covering it. Rows with more options scroll sideways: use <b>‹ ›</b>, the scroll bar, the mouse wheel or drag them.</li>
+            <li><b>Videos and Shorts</b> come from African and international TV, music, gospel, comedy and education channels. <b>Share video</b> posts the link with a <i>Watch</i> line: WhatsApp, Facebook and X play it from the link. <b>✓ Posted</b> marks what you already used.</li>
             <li><b>Post this</b> writes a ready post (headline, summary, link, source and hashtags; choose a style) and sends it to your WhatsApp groups, Facebook, Instagram or X. Polish it with ✨ AI. <b>☆ Save</b> keeps a story for later.</li>
             <li>The Free plan includes a few stories a day; Premium is unlimited and can attach the story’s picture. Always credit the source.</li>
           </ul>

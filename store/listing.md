@@ -57,7 +57,7 @@ FEATURES
 • Post to Instagram (photos, carousels, Reels and Stories) and X (posts with photos or video, and threads), with a preview and a final edit before publishing
 • RitPost Studio photo editor: crop for posts and Stories, fit with a blurred background, 15 filters, adjustments, text, emoji stickers, labels and drawing
 • Write a separate Facebook post with emoji, saved hashtags, the group's name and AI, or reuse your Compose message
-• Trending stories to repost: top news, gospel, music, entertainment, sports and education from Ghana, Nigeria, Kenya, Uganda, Cameroon, South Africa and the world, written up as a ready post with link and credit
+• Trending stories, videos and Shorts to repost: top news, gospel, music, entertainment, sports and education from Ghana, Nigeria, Kenya, Uganda, Cameroon, South Africa and the world, written up as a ready post with link and credit
 • Free plan for everyone, premium plans with an access code: more posts a day, more groups per run, more AI rewrites
 • AI writing assistant included, no OpenAI account needed: improve, make professional, shorten, translate or write versions for WhatsApp, Facebook, Instagram and X at once, with tone, audience, call to action, hashtags, brand voice and presets
 • Emoji picker everywhere you write, saved hashtag sets and live character counters

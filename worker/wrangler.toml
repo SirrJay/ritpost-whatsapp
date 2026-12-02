@@ -12,7 +12,7 @@ database_id = "7df8f287-6912-4549-a857-f382a5ea27df"
 
 # Daily clean-up of old request logs (03:00 UTC).
 [triggers]
-crons = ["0 3 * * *", "*/2 * * * *"]
+crons = ["0 3 * * *", "* * * * *"]
 
 # Secrets (set with `npx wrangler secret put NAME`, never written here):
 #   OPENAI_API_KEY  your OpenAI API key

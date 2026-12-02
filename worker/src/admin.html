@@ -131,6 +131,7 @@ details.adv summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--in
 .titem .noimg{width:96px;height:64px;border-radius:8px;background:var(--soft);display:grid;place-items:center;font-size:22px}
 .titem b{display:block;font-size:13.5px;line-height:1.35}
 .titem .meta{font-size:12px;color:var(--muted);margin-top:3px}
+.chip.vid{background:rgba(220,38,38,.1);color:#b91c1c}
 .chip.cov{background:rgba(234,88,12,.12);color:#c2410c}
 .dotok{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--brand2);margin-right:5px}
 .doterr{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--danger);margin-right:5px}
@@ -377,7 +378,7 @@ details.adv summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--in
       </div>
       <div class="card grid">
         <div class="row"><h2 style="margin:0">Top stories now</h2><span class="sp"></span>
-          <select id="tCountry" style="width:auto"></select><select id="tCategory" style="width:auto"></select>
+          <select id="tCountry" style="width:auto"></select><select id="tCategory" style="width:auto"></select><select id="tKind" style="width:auto"><option value="">Stories and videos</option><option value="article">📰 Stories</option><option value="video">▶ Videos</option><option value="short">⚡ Shorts</option></select>
           <button id="tRefresh" class="btn" data-perm="settings.edit">Refresh feeds now</button></div>
         <p class="muted small" style="margin:0">What customers see in RitPost’s <b>Trending</b> tab: stories from the sources below, ranked by how recent they are and how many outlets cover them. Plans decide how many a customer can post per day (Plans → Trending stories).</p>
         <div id="tPreview" class="tlist"></div>
@@ -387,20 +388,20 @@ details.adv summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--in
         <div class="tablewrap"><table><thead><tr><th>Source</th><th>Country</th><th>Category</th><th>Status</th><th>Stories</th><th>Checked</th><th></th></tr></thead><tbody id="tRows"></tbody></table></div>
         <div data-perm="settings.edit">
           <h3 style="font-size:14px;margin:14px 0 6px">Add a source</h3>
-          <p class="muted small" style="margin:0 0 8px">Paste a site’s RSS or Atom feed (often <code>/feed</code> or <code>/rss</code> after the site address). RitPost tests it before adding it.</p>
+          <p class="muted small" style="margin:0 0 8px">Paste a site’s RSS or Atom feed (often <code>/feed</code> or <code>/rss</code> after the site address), or a <b>YouTube channel</b> link (e.g. <code>https://www.youtube.com/@channelstv</code>) for its videos and Shorts. RitPost tests it before adding it.</p>
           <div class="form">
-            <label class="f">Feed address<input id="tUrl" type="url" placeholder="https://example.com/feed/"></label>
+            <label class="f">Feed address<input id="tUrl" type="url" placeholder="https://example.com/feed/ or a YouTube channel"></label>
             <label class="f">Name<input id="tName" type="text" maxlength="60" placeholder="e.g. Accra Gospel News"></label>
             <label class="f">Country<select id="tNewCountry"></select></label>
             <label class="f">Category<select id="tNewCategory"></select></label>
           </div>
-          <div class="row"><span class="muted small">Feeds are refreshed a few at a time, every 2 minutes (setting below).</span><span class="sp"></span><button id="tAdd" class="btn primary">Test and add</button></div>
+          <div class="row"><span class="muted small">Feeds are refreshed a few at a time, every minute (setting below).</span><span class="sp"></span><button id="tAdd" class="btn primary">Test and add</button></div>
         </div>
       </div>
       <div class="card grid" data-perm="settings.edit">
         <h2 style="margin:0">Trending settings</h2>
         <label class="switch"><input id="tOn" type="checkbox"> Trending tab is on in RitPost</label>
-        <div class="form"><label class="f">Feeds refreshed every 2 minutes<input id="tBatch" type="number" min="1" max="25"><small>4 suits Cloudflare’s free plan (all sources refresh about every 35 minutes). On the Workers paid plan use 12–20 for fresher stories.</small></label></div>
+        <div class="form"><label class="f">Feeds refreshed every minute<input id="tBatch" type="number" min="1" max="25"><small>4 suits Cloudflare’s free plan (all sources refresh about every 30 minutes). On the Workers paid plan use 12–20 for fresher stories.</small></label></div>
         <div class="row"><span class="sp"></span><button id="tSave" class="btn primary">Save</button></div>
       </div>
     </section>
@@ -1207,16 +1208,17 @@ function renderTrendSources() {
   }).join('');
 }
 async function loadTrendPreview() {
-  const r = await api('trends/preview', { method: 'POST', body: { country: $('tCountry').value, category: $('tCategory').value } });
+  const r = await api('trends/preview', { method: 'POST', body: { country: $('tCountry').value, category: $('tCategory').value, kind: $('tKind').value } });
   $('tPreview').innerHTML = r.items.slice(0, 12).map((it) => {
     const cc = trend.countries[it.country] || { flag: '' };
     return `<div class="titem">${it.image ? `<img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=noimg>📰</div>'">` : '<div class="noimg">📰</div>'}
-      <div><b>${esc(it.title)}</b><div class="meta">${cc.flag} ${esc(it.source)} · ${esc(trend.categories[it.category] || '')} · ${ago(it.publishedAt)}${it.coverage > 1 ? ` · <span class="chip cov">🔥 ${it.coverage} outlets</span>` : ''}</div>
-      <div class="muted small" style="margin-top:3px">${esc((it.summary || '').slice(0, 160))}</div><a href="${esc(it.url)}" target="_blank" rel="noopener" class="small">Open story</a></div></div>`;
+      <div><b>${esc(it.title)}</b><div class="meta">${cc.flag} ${esc(it.source)} · ${esc(trend.categories[it.category] || '')} · ${ago(it.publishedAt)}${it.coverage > 1 ? ` · <span class="chip cov">🔥 ${it.coverage} outlets</span>` : ''}${it.kind === 'short' ? ' · <span class="chip vid">⚡ Short</span>' : it.kind === 'video' ? ' · <span class="chip vid">▶ Video</span>' : ''}${it.views ? ` · ${Number(it.views).toLocaleString()} views` : ''}</div>
+      <div class="muted small" style="margin-top:3px">${esc((it.summary || '').slice(0, 160))}</div><a href="${esc(it.url)}" target="_blank" rel="noopener" class="small">${it.kind === 'article' || !it.kind ? 'Open story' : 'Watch'}</a></div></div>`;
   }).join('') || '<div class="empty">No stories yet. They appear a few minutes after the server starts (or click Refresh feeds now).</div>';
 }
 $('tCountry').addEventListener('change', () => loadTrendPreview().catch((e) => toast(e.message, true)));
 $('tCategory').addEventListener('change', () => loadTrendPreview().catch((e) => toast(e.message, true)));
+$('tKind').addEventListener('change', () => loadTrendPreview().catch((e) => toast(e.message, true)));
 $('tSearch').addEventListener('input', renderTrendSources);
 $('tRefresh').addEventListener('click', async () => {
   $('tRefresh').disabled = true; $('tRefresh').textContent = 'Refreshing…';

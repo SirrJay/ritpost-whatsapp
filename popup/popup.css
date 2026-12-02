@@ -347,8 +347,7 @@ kbd {
 .tr-head b { font-size: 14px; display: block; }
 .tr-head small { font-size: 11px; }
 .tr-actions { display: flex; gap: 6px; align-items: center; }
-.tr-chips { display: flex; gap: 5px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 92%, transparent); }
-.tr-chips::-webkit-scrollbar { display: none; }
+.tr-chips { display: flex; gap: 5px; overflow-x: auto; padding: 2px 0 6px; }
 body[data-tab="trends"] .app-footer .mode-bar, body[data-tab="trends"] .app-footer .start-row, body[data-tab="trends"] #planNote { display: none !important; }
 .tr-chips button { flex: none; border: 1px solid var(--line); background: var(--bg); color: var(--ink-2); border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .tr-chips button.on { border-color: var(--brand-2); background: var(--brand-soft); color: var(--brand-ink); }
@@ -886,3 +885,60 @@ body[data-tab="social"] #lastRun { display: none !important; }
 .up-cur select { width: auto; min-width: 90px; }
 .up-offer ul { margin: 2px 0 0; padding-left: 18px; font-size: 12px; color: var(--ink-2); }
 .up-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ── Side-scrolling rows (chips, tabs): a thin scroll bar, ‹ › buttons, drag and wheel ── */
+.hs { position: relative; min-width: 0; }
+.hs > .hs-in { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; scroll-behavior: smooth; }
+.hs > .hs-in::-webkit-scrollbar { height: 6px; }
+.hs > .hs-in::-webkit-scrollbar-track { background: transparent; }
+.hs > .hs-in::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+.hs:hover > .hs-in::-webkit-scrollbar-thumb { background: var(--muted); }
+.hs > .hs-in.dragging { cursor: grabbing; scroll-behavior: auto; user-select: none; }
+.hs > .hs-in.dragging * { pointer-events: none; }
+.hs-btn { position: absolute; top: 0; bottom: 6px; z-index: 2; width: 26px; border: 0; padding: 0; cursor: pointer; display: none; align-items: center; color: var(--ink); font-size: 17px; font-weight: 700; line-height: 1; }
+.hs-btn span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 1px 4px rgba(15,23,42,.15); }
+.hs-btn:hover span { border-color: var(--brand-2); color: var(--brand-ink); }
+.hs-btn.l { left: 0; justify-content: flex-start; background: linear-gradient(90deg, var(--bg) 55%, transparent); }
+.hs-btn.r { right: 0; justify-content: flex-end; background: linear-gradient(270deg, var(--bg) 55%, transparent); }
+.hs.can-l > .hs-btn.l, .hs.can-r > .hs-btn.r { display: flex; }
+.tabs-hs { border-bottom: 1px solid var(--line); background: var(--bg); }
+.tabs-hs > .tabs { border-bottom: 0; }
+.tabs-hs > .hs-in::-webkit-scrollbar { height: 3px; }
+.tabs-hs .hs-btn { bottom: 3px; }
+.tabs .tab { flex: 1 0 auto; }
+.hs > .hs-in { overflow-y: hidden; }
+.tabs-hs .tab.active::after { bottom: 0; }
+
+/* ── Trending: type and order ── */
+.tr-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.tr-row .hs { flex: 1; }
+.seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+.seg button { flex: none; border: 0; background: transparent; color: var(--ink-2); border-radius: 8px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.seg button.on { background: var(--bg); color: var(--brand-ink); box-shadow: 0 1px 3px rgba(15,23,42,.14); }
+.tr-row select { flex: none; width: auto; font-size: 12px; padding: 4px 8px; border-radius: 10px; }
+
+/* ── Trending: video cards ── */
+.tr-card .thumb { position: relative; width: 92px; height: 70px; border-radius: 8px; overflow: hidden; display: block; background: #0f172a; }
+.tr-card .thumb .pic { width: 100%; height: 100%; border-radius: 0; }
+.tr-card .thumb .play { position: absolute; inset: 0; display: grid; place-items: center; }
+.tr-card .thumb .play span { width: 30px; height: 21px; border-radius: 6px; background: rgba(220,38,38,.92); color: #fff; display: grid; place-items: center; font-size: 11px; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.tr-card .thumb:hover .play span { background: #dc2626; transform: scale(1.06); }
+.tr-card .thumb .kind { position: absolute; left: 4px; bottom: 4px; font-size: 10px; font-weight: 700; color: #fff; background: rgba(15,23,42,.78); border-radius: 4px; padding: 1px 5px; }
+.tr-card.short .thumb .pic { object-fit: cover; transform: scale(1.35); }
+.tr-card .vid { color: #b91c1c; background: rgba(220,38,38,.1); border-radius: 999px; padding: 0 6px; font-weight: 700; }
+.tr-card .posted { color: var(--brand-ink); background: var(--brand-soft); border-radius: 999px; padding: 0 6px; font-weight: 700; }
+@media (prefers-color-scheme: dark) { .tr-card .vid { color: #fca5a5; } }
+.tr-new { position: sticky; top: 4px; z-index: 3; justify-self: center; margin: 0 auto; display: block; border: 0; border-radius: 999px; padding: 5px 14px; background: var(--brand-2); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: 0 2px 8px rgba(15,23,42,.2); }
+
+/* ── Update notice ── */
+.update-bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; font-size: 12px; background: linear-gradient(90deg, rgba(34,197,94,.14), rgba(59,130,246,.12)); border-bottom: 1px solid var(--line); color: var(--ink); }
+.update-bar b { white-space: nowrap; }
+.update-bar .sp { flex: 1; }
+.update-bar .btn { padding: 4px 10px; }
+.update-bar .x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; padding: 0 2px; }
+
+.steps { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.55; color: var(--ink-2); }
+.hs > .seg { display: flex; width: fit-content; max-width: 100%; padding-bottom: 2px; }
+.tr-row > .hs { flex: 1 1 auto; }
+.hs > .hs-in::-webkit-scrollbar { height: 5px; }
+.hs > .hs-in::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--line) 80%, var(--muted)); }

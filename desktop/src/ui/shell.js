@@ -49,8 +49,11 @@ function render() {
   const up = S.update;
   $('updateBtn').hidden = !up;
   if (up) {
-    $('updateBtn').textContent = `Update ${up.version}`;
-    $('updateBtn').title = `RitPost ${up.version} is available. Click to download.`;
+    const pct = Math.round((up.progress || 0) * 100);
+    $('updateBtn').textContent = up.state === 'downloading' ? `Downloading ${pct}%` : up.state === 'ready' ? `Install ${up.version}` : `Update to ${up.version}`;
+    $('updateBtn').title = up.state === 'downloading' ? `Downloading RitPost ${up.version}…` : `RitPost ${up.version} is available. Click to update (profiles and sign-ins are kept).`;
+    $('updateBtn').classList.toggle('busy', up.state === 'downloading');
+    $('updateBtn').style.setProperty('--p', `${pct}%`);
   }
 
   // Welcome card where no site is shown.
@@ -81,7 +84,7 @@ $('panelBtn').addEventListener('click', () => desk.invoke('togglePanel'));
 $('backBtn').addEventListener('click', () => desk.invoke('nav', 'back'));
 $('fwdBtn').addEventListener('click', () => desk.invoke('nav', 'forward'));
 $('reloadBtn').addEventListener('click', () => desk.invoke('nav', 'reload'));
-$('updateBtn').addEventListener('click', () => S?.update && desk.invoke('openExternal', S.update.url));
+$('updateBtn').addEventListener('click', () => S?.update && S.update.state !== 'downloading' && desk.invoke('installUpdate'));
 $('profileBtn').addEventListener('click', () => {
   const r = $('profileBtn').getBoundingClientRect();
   desk.invoke('profileMenu', Math.round(r.left), Math.round(r.bottom + 4));

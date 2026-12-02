@@ -14,6 +14,26 @@ const { ProfileHost } = require('./host');
 const { PLATFORMS, cleanUserAgent } = require('./util');
 
 const DEV = !app.isPackaged;
+const newerVersion = (a, b) => {
+  const x = String(a).split('.').map(Number);
+  const y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+/** Release notes as plain text for the update window. */
+const cleanNotes = (md) =>
+  String(md || '')
+    .replace(/\r/g, '')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/^#+\s*/gm, '')
+    .replace(/^- /gm, '• ')
+    .split('\n')
+    .filter((l) => !/^\s*(\*\*)?update:|unzip|chrome:\/\/extensions|attached below/i.test(l))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, 700);
 const EXT_DIR = app.isPackaged ? path.join(process.resourcesPath, 'ext') : path.resolve(__dirname, '..', '..');
 const UI_DIR = path.join(__dirname, 'ui');
 const PALETTE = ['#0e7c66', '#2563eb', '#db2777', '#ea580c', '#7c3aed', '#0891b2', '#65a30d', '#475569'];
@@ -262,40 +282,173 @@ if (!app.requestSingleInstanceLock()) {
     },
 
     // ─────────────── updates ───────────────
+    // RitPost checks GitHub for a newer release, asks the user, downloads the installer inside the app
+    // (with progress), then installs it and reopens. Profiles, sign-ins and settings are kept.
+    /** Message boxes for updates (tests answer them through RITPOST_TEST_ANSWERS, e.g. "0,1"). */
+    box(win, opts) {
+      if (process.env.RITPOST_TEST_ANSWERS !== undefined) {
+        this._answers = this._answers || process.env.RITPOST_TEST_ANSWERS.split(',').map(Number);
+        const response = this._answers.length ? this._answers.shift() : opts.cancelId || 0;
+        console.log(`[RitPost] dialog: ${opts.message} → ${(opts.buttons || ['OK'])[response]}`);
+        return Promise.resolve({ response });
+      }
+      return win ? dialog.showMessageBox(win, opts) : dialog.showMessageBox(opts);
+    },
+    updateUrl: process.env.RITPOST_UPDATE_URL || 'https://api.github.com/repos/SirrJay/ritpost-whatsapp/releases/latest',
     async checkUpdates(manual = false) {
       try {
-        const res = await net.fetch('https://api.github.com/repos/SirrJay/ritpost-whatsapp/releases/latest', { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'RitPost-Desktop' } });
+        const res = await net.fetch(this.updateUrl, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'RitPost-Desktop' } });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const rel = await res.json();
         const latest = String(rel.tag_name || '').replace(/^v/, '');
-        const newer = (a, b) => {
-          const x = a.split('.').map(Number);
-          const y = b.split('.').map(Number);
-          for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
-          return false;
-        };
-        const want = process.platform === 'darwin' ? new RegExp(`\\.dmg$`) : /Setup.*\.exe$/i;
-        const assets = (rel.assets || []).filter((a) => want.test(a.name));
-        const asset = process.platform === 'darwin' ? assets.find((a) => a.name.includes(process.arch)) || assets[0] : assets[0];
-        if (latest && newer(latest, app.getVersion()) && asset) {
-          this.update = { version: latest, url: asset.browser_download_url, page: rel.html_url, notes: String(rel.body || '').slice(0, 1200) };
-          if (!manual && Notification.isSupported()) {
-            const n = new Notification({ title: `RitPost ${latest} is available`, body: 'Click to download the update.', icon: this.appIcon });
-            n.on('click', () => shell.openExternal(asset.browser_download_url));
-            n.show();
-          }
+        const want = process.platform === 'darwin' ? /\.dmg$/i : /Setup.*\.exe$/i;
+        const assets = (rel.assets || []).filter((x) => want.test(x.name));
+        const asset = process.platform === 'darwin' ? assets.find((x) => x.name.includes(process.arch)) || assets[0] : assets[0];
+        if (latest && newerVersion(latest, app.getVersion()) && asset) {
+          const keep = this.update && this.update.version === latest ? this.update : null; // a download in progress
+          this.update = keep || { version: latest, url: asset.browser_download_url, name: asset.name, size: asset.size || 0, page: rel.html_url, notes: cleanNotes(rel.body), state: 'available', progress: 0 };
         } else this.update = null;
         this.pushAll();
         if (manual) {
-          const parent = BrowserWindow.getFocusedWindow();
-          if (this.update) {
-            const r = await dialog.showMessageBox(parent, { type: 'info', buttons: ['Download', 'Later'], defaultId: 0, message: `RitPost ${this.update.version} is available`, detail: `You have ${app.getVersion()}. Download and run the new installer; your profiles and sign-ins are kept.` });
-            if (r.response === 0) shell.openExternal(this.update.url);
-          } else dialog.showMessageBox(parent, { type: 'info', message: 'RitPost is up to date', detail: `Version ${app.getVersion()}` });
+          if (this.update) return this.askUpdate(true);
+          this.box(this.anyWindow(), { type: 'info', message: 'RitPost is up to date', detail: `You have the newest version, ${app.getVersion()}.` });
+        } else if (this.update && this.update.state === 'available') {
+          const s = this.settings;
+          if (s.skipVersion === latest) return;
+          const asked = s.updateAsked && s.updateAsked.version === latest ? s.updateAsked.at : 0;
+          if (Date.now() - asked < 20 * 60 * 60 * 1000) return; // “Later”: ask again tomorrow
+          const win = this.anyWindow(true);
+          if (win) return this.askUpdate(false);
+          // Running in the tray: a notification; clicking it asks.
+          if (Notification.isSupported()) {
+            const n = new Notification({ title: `RitPost ${latest} is available`, body: 'Click to update. Your profiles and sign-ins are kept.', icon: this.appIcon });
+            n.on('click', () => {
+              const h = [...this.hosts.values()][0];
+              if (h) this.showWindow(h.main.win);
+              this.askUpdate(true);
+            });
+            n.show();
+          }
         }
       } catch (e) {
-        if (manual) dialog.showMessageBox(BrowserWindow.getFocusedWindow(), { type: 'warning', message: 'Couldn’t check for updates', detail: e.message });
+        if (manual) this.box(this.anyWindow(), { type: 'warning', message: 'Couldn’t check for updates', detail: `${e.message}\n\nCheck your internet connection and try again.` });
       }
+    },
+    anyWindow(visibleOnly = false) {
+      const f = BrowserWindow.getFocusedWindow();
+      if (f) return f;
+      const h = this.lastFocused || [...this.hosts.values()][0];
+      const w = h && h.main && h.main.win;
+      if (!w || w.isDestroyed()) return null;
+      if (visibleOnly && (!w.isVisible() || w.isMinimized())) return null;
+      return w;
+    },
+    async askUpdate(manual) {
+      const up = this.update;
+      if (!up || this._asking) return;
+      if (up.state === 'downloading') return;
+      if (up.state === 'ready') return this.runInstaller();
+      this._asking = true;
+      try {
+        const r = await this.box(this.anyWindow(), {
+          type: 'info',
+          title: 'Update RitPost',
+          message: `RitPost ${up.version} is available`,
+          detail: `You have ${app.getVersion()}.${up.notes ? `\n\nWhat’s new:\n${up.notes}` : ''}\n\nRitPost downloads the update${up.size ? ` (${Math.round(up.size / 1048576)} MB)` : ''}, installs it and opens again. Your profiles, sign-ins and settings are kept.`,
+          buttons: ['Update now', 'Later', 'Skip this version'],
+          defaultId: 0,
+          cancelId: 1,
+          noLink: true,
+        });
+        if (r.response === 0) return this.installUpdate();
+        if (r.response === 2) this.settings.skipVersion = up.version;
+        else this.settings.updateAsked = { version: up.version, at: Date.now() };
+        this.saveSettings();
+        if (manual && r.response === 2) this.box(this.anyWindow(), { type: 'info', message: `RitPost won’t remind you about ${up.version}`, detail: 'You can still update from the Update button or Settings → Check for updates.' });
+      } finally {
+        this._asking = false;
+      }
+    },
+    /** Download the installer with progress, then run it. */
+    async installUpdate() {
+      const up = this.update;
+      if (!up || up.state === 'downloading') return;
+      if (up.state === 'ready' && up.file && fs.existsSync(up.file)) return this.runInstaller();
+      up.state = 'downloading';
+      up.progress = 0;
+      this.pushAll();
+      const dir = path.join(app.getPath('temp'), 'RitPost-update');
+      const file = path.join(dir, up.name.replace(/[^\w.-]+/g, '_'));
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+        const res = await net.fetch(up.url, { headers: { 'User-Agent': 'RitPost-Desktop' } });
+        if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+        const total = Number(res.headers.get('content-length')) || up.size || 0;
+        const out = fs.createWriteStream(file);
+        const reader = res.body.getReader();
+        let got = 0;
+        let last = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          got += value.length;
+          if (!out.write(Buffer.from(value))) await new Promise((ok) => out.once('drain', ok));
+          if (total && Date.now() - last > 250) {
+            last = Date.now();
+            up.progress = Math.min(0.99, got / total);
+            this.pushAll();
+            for (const h of this.hosts.values()) if (h.main && h.main.win && !h.main.win.isDestroyed()) h.main.win.setProgressBar(up.progress);
+          }
+        }
+        await new Promise((ok, bad) => out.end((e) => (e ? bad(e) : ok())));
+        if (up.size && got !== up.size) throw new Error('The download was incomplete');
+        up.file = file;
+        up.state = 'ready';
+        up.progress = 1;
+      } catch (e) {
+        up.state = 'available';
+        up.progress = 0;
+        try {
+          fs.rmSync(file, { force: true });
+        } catch {
+          /* ignore */
+        }
+        this.pushAll();
+        for (const h of this.hosts.values()) if (h.main && h.main.win && !h.main.win.isDestroyed()) h.main.win.setProgressBar(-1);
+        const r = await this.box(this.anyWindow(), { type: 'warning', message: 'The update couldn’t be downloaded', detail: `${e.message}.\n\nTry again, or download the installer from the RitPost releases page.`, buttons: ['Try again', 'Open the download page', 'Cancel'], defaultId: 0, cancelId: 2, noLink: true });
+        if (r.response === 0) return this.installUpdate();
+        if (r.response === 1) shell.openExternal(up.page || up.url);
+        return;
+      }
+      for (const h of this.hosts.values()) if (h.main && h.main.win && !h.main.win.isDestroyed()) h.main.win.setProgressBar(-1);
+      this.pushAll();
+      return this.runInstaller();
+    },
+    async runInstaller() {
+      const up = this.update;
+      if (!up || !up.file) return;
+      if (process.env.RITPOST_UPDATE_DRYRUN) {
+        console.log('[RitPost] update ready', up.file);
+        return;
+      }
+      if (process.platform === 'darwin') {
+        // macOS: open the disk image; the user drags RitPost onto Applications (replacing the old one).
+        await shell.openPath(up.file);
+        await this.box(this.anyWindow(), { type: 'info', message: `Install RitPost ${up.version}`, detail: 'In the window that opened, drag RitPost onto Applications and choose Replace. RitPost now closes so it can be replaced; open it again from Applications.', buttons: ['OK'] });
+        this.quitting = true;
+        return app.quit();
+      }
+      // Windows: the installer updates RitPost where it is installed, then opens it again.
+      try {
+        const { spawn } = require('child_process');
+        const child = spawn(up.file, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' });
+        child.on('error', () => shell.openPath(up.file));
+        child.unref();
+      } catch {
+        await shell.openPath(up.file);
+      }
+      this.quitting = true;
+      setTimeout(() => app.quit(), 300);
     },
   };
 
@@ -446,6 +599,9 @@ if (!app.requestSingleInstanceLock()) {
       }
       case 'checkUpdates':
         return desk.checkUpdates(true);
+      case 'installUpdate':
+        if (desk.update && desk.update.state === 'available') return desk.askUpdate(true);
+        return desk.installUpdate();
       case 'openData':
         shell.openPath(path.join(desk.profilesDir, h.profile.id));
         return true;
@@ -499,8 +655,8 @@ if (!app.requestSingleInstanceLock()) {
     const hidden = process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAsHidden;
     await desk.openProfile(desk.lastProfile, { show: !hidden });
     desk.buildTray();
-    if (desk.settings.autoUpdate !== false && !DEV) {
-      setTimeout(() => desk.checkUpdates(false), 15000);
+    if (desk.settings.autoUpdate !== false && (!DEV || process.env.RITPOST_UPDATE_URL)) {
+      setTimeout(() => desk.checkUpdates(false), Number(process.env.RITPOST_UPDATE_DELAY) || 15000);
       setInterval(() => desk.checkUpdates(false), 6 * 60 * 60 * 1000);
     }
   });

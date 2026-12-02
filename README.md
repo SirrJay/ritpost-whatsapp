@@ -206,10 +206,16 @@ Every place you write has an emoji button: Compose, the Instagram/X caption, the
 
 The **Trending** tab (🔥) lists today's top stories to repost, refreshed all day by the RitPost server from 60+ outlets: MyJoyOnline, Graphic, Yen, Punch, Vanguard, Premium Times, Channels, BellaNaija, Legit.ng, NotJustOk, Tuko, The Standard, Nation, Nile Post, Mimi Mefo Info, Daily Maverick, BBC Africa, Africanews, AllAfrica and more, international outlets (BBC, CNN, Al Jazeera, Billboard, Variety, Christian Post, Christianity Today, Our Daily Bread, NASA, TED…) and **Google's trending searches** for Ghana, Nigeria, Kenya, Uganda, Cameroon, South Africa and the US.
 
+**Videos and Shorts** come from 40+ YouTube channels: JoyNews, TV3 Ghana, Channels Television, Arise News, Citizen TV, NTV Kenya, KTN, SABC News, eNCA, Équinoxe TV, Canal2, Africanews, BBC News Africa, DW Africa, BBC News, Al Jazeera, CNN, musicians (Davido, Burna Boy, Asake, Black Sherif, Diamond Platnumz), gospel (Mercy Chinwo, Dunsin Oyekan, Joe Mettle, Elevation Worship, Hillsong), comedy (Mark Angel, Broda Shaggi), TED, TED-Ed, Kurzgesagt, Khan Academy, ESPN and BBC Sport.
+
 - **Regions:** Africa, Ghana, Nigeria, Kenya, Uganda, Cameroon, South Africa, World, Everywhere, and more countries under *More…*.
 - **Categories:** trending searches, news, gospel, music, entertainment, sports, business, tech, education, health, lifestyle. Search, and *With pictures* only.
+- **Type:** All, 📰 Stories, ▶️ Videos or ⚡ Shorts. *All* mixes a video after every two stories. **Order:** 🔥 Top or 🕒 Latest.
+- The region, category and type rows scroll sideways: use the **‹ ›** buttons, the scroll bar, the mouse wheel or drag with the mouse. The chosen chip stays in view.
 - Stories are ranked by how recent they are and how many outlets cover them (**🔥 4 outlets**); the same story from several outlets shows once.
 - **Post this:** choose a style (headline + summary, headline + link, themed for the category, 🚨 breaking, or a question for your audience), credit the source and add hashtags, edit, then send it to **WhatsApp groups**, **Facebook**, **Instagram** or **X**. Polish it with ✨ AI. Premium can also attach the story's picture.
+- **Videos:** the card shows the thumbnail with ▶, the views and **Watch**; **Share video** writes the post with a *Watch* link, which plays the video on WhatsApp, Facebook and X. RitPost shares the link, not the video file.
+- **✓ Posted** marks stories you already used; while the tab is open, new stories appear as **↑ new stories** (click to show them).
 - **☆ Save** keeps stories for later (*★ Saved*); **Copy link**; **Open**.
 - **Plans:** Free includes 5 stories a day (the same story reused counts once) and the top 30; Premium is unlimited, shows more and can attach pictures. The publisher sets this per plan.
 
